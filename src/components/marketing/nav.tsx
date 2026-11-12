@@ -11,6 +11,9 @@ import { AccountMenu } from "./account-menu";
 import { NavSearch } from "./nav-search";
 import { MarketSwitcher } from "@/components/market/market-switcher";
 import { MarketBrandName } from "@/components/market/market-brand-name";
+import { useMarket, useSelectMarket } from "@/components/market/market-provider";
+import { listMarkets } from "@/lib/market";
+import { cn } from "@/lib/utils";
 import { useSavedListings } from "@/lib/saved-listings";
 import { useCompare } from "@/lib/compare";
 
@@ -60,6 +63,9 @@ export function Nav() {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const market = useMarket();
+  const selectMarket = useSelectMarket();
+  const markets = listMarkets();
   const { count: savedCount } = useSavedListings();
   const { count: compareCount } = useCompare();
   const { user } = useUser();
@@ -214,6 +220,36 @@ export function Nav() {
               <Globe className="h-3.5 w-3.5" />
               {locale === "en" ? "العربية" : "English"}
             </button>
+
+            {/* Country switcher (mobile) */}
+            <div className="mt-2 border-t border-[#E5E5EA] pt-3">
+              <div className="px-2 mb-1 text-[10px] uppercase tracking-widest text-muted">
+                Country
+              </div>
+              <div className="flex flex-wrap gap-2 px-2">
+                {markets.map((m) => (
+                  <button
+                    key={m.code}
+                    type="button"
+                    disabled={!m.enabled}
+                    onClick={() => {
+                      setOpen(false);
+                      selectMarket(m.code);
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-50",
+                      m.code === market.code
+                        ? "border-[#8136B2] text-[#8136B2] bg-[#F3EDF9]"
+                        : "border-[#E5E5EA] text-secondary",
+                    )}
+                  >
+                    <span className="text-sm leading-none">{m.flag}</span>
+                    {m.shortName}
+                    <span className="text-[10px] text-muted">{m.currency}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -150,7 +150,11 @@ export function formatMoney(
   market: Market,
   opts: { locale?: string } = {},
 ): string {
-  const locale = opts.locale || market.numberLocale;
+  // Grouping must follow the MARKET (e.g. en-IN groups in lakhs: ₹13,50,000),
+  // not the UI language. Only an Arabic UI swaps to the market's Arabic locale
+  // (Arabic-Indic digits) — which only applies to the UAE market.
+  const locale =
+    opts.locale === "ar" ? `ar-${market.code}` : market.numberLocale;
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: market.currency,
