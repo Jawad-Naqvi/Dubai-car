@@ -1,9 +1,10 @@
 import "server-only";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import { leads, listings, dealers, users, leadReplies, type Lead } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { isAdminAllowed } from "@/lib/data/users";
 import { demoStore, demoId, type DemoLead } from "./demo-store";
 import { sendLeadNotification, sendEmail } from "@/lib/notify";
@@ -428,10 +429,20 @@ export async function getLeadsForDealer(
         // want the global view call getAllLeadsForAdmin(), which says so.
         sql`false`;
 
+  // Scope to the active market (leads on listings in that country).
+  const market = await getActiveMarketCode();
+  const marketScope = inArray(
+    leads.listingId,
+    db
+      .select({ id: listings.id })
+      .from(listings)
+      .where(eq(listings.countryCode, market)),
+  );
+
   const rows = await db
     .select()
     .from(leads)
-    .where(scope)
+    .where(and(scope, marketScope))
     .orderBy(desc(leads.createdAt))
     .limit(200);
   const replyMap = await getRepliesFor(rows.map((l) => l.id));
@@ -509,6 +520,8 @@ export async function getMessagesForUser(userId: string): Promise<MessageThread[
     ];
   }
   try {
+    // Scope chats to the active market (via the inquired listing's country).
+    const market = await getActiveMarketCode();
     const rows = await db
       .select({
         id: leads.id,
@@ -524,9 +537,9 @@ export async function getMessagesForUser(userId: string): Promise<MessageThread[
         dealerName: dealers.businessName,
       })
       .from(leads)
-      .leftJoin(listings, eq(leads.listingId, listings.id))
+      .innerJoin(listings, eq(leads.listingId, listings.id))
       .leftJoin(dealers, eq(leads.dealerId, dealers.id))
-      .where(eq(leads.buyerId, userId))
+      .where(and(eq(leads.buyerId, userId), eq(listings.countryCode, market)))
       .orderBy(desc(leads.createdAt))
       .limit(100);
     const replyMap = await getRepliesFor(rows.map((r) => r.id));

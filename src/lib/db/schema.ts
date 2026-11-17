@@ -422,6 +422,8 @@ export const savedSearches = pgTable("saved_searches", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 120 }),
+  /** Market the search belongs to (scopes the alerts list per country). */
+  countryCode: varchar("country_code", { length: 2 }).notNull().default("AE"),
   query: jsonb("query").$type<Record<string, string>>().notNull(),
   alertFrequency: varchar("alert_frequency", { length: 16 }).default("daily"),
   /** High-water mark: only listings newer than this are "new matches". */

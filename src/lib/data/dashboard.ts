@@ -1,6 +1,7 @@
 import "server-only";
-import { desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { getActiveMarketCode } from "@/lib/market-active";
 import {
   listings,
   listingMedia,
@@ -20,6 +21,20 @@ import { getLeadsForDealer } from "./leads";
 
 /** The mock dealer we treat as "you" in demo mode (no real dealer identity). */
 const PRIMARY_DEMO_DEALER = "al-futtaim-motors";
+
+/** Condition: the lead's inquired listing is in the active market. Keeps the
+ *  dashboard stat counts consistent with the (market-scoped) inventory/lead
+ *  views. */
+async function activeMarketLeadCond() {
+  const market = await getActiveMarketCode();
+  return inArray(
+    leads.listingId,
+    db
+      .select({ id: listings.id })
+      .from(listings)
+      .where(eq(listings.countryCode, market)),
+  );
+}
 
 export interface InventoryRow {
   id: string;
@@ -164,13 +179,16 @@ export async function getDealerInventory(): Promise<InventoryRow[]> {
   if (dealer) ownerConds.push(eq(listings.dealerId, dealer.id));
   if (user) ownerConds.push(eq(listings.sellerId, user.id));
   const cond = ownerConds.length ? or(...ownerConds) : sql`false`;
+  // Scope inventory to the active market so a seller's UAE and India stock are
+  // separate views.
+  const market = await getActiveMarketCode();
 
   const rows = await db
     .with(hero)
     .select({ listing: listings, heroUrl: hero.url })
     .from(listings)
     .leftJoin(hero, eq(hero.listingId, listings.id))
-    .where(cond)
+    .where(and(cond, eq(listings.countryCode, market)))
     .orderBy(desc(listings.createdAt))
     .limit(200);
 
@@ -296,7 +314,11 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   const leadRows = await db
     .select({ c: sql<number>`count(*)::int` })
     .from(leads)
-    .where(dealer ? eq(leads.dealerId, dealer.id) : sql`false`);
+    .where(
+      dealer
+        ? and(eq(leads.dealerId, dealer.id), await activeMarketLeadCond())
+        : sql`false`,
+    );
   const ctx = await getDealerContext();
   return {
     activeListings: active,
@@ -567,7 +589,7 @@ export async function getDealerAnalytics(): Promise<DealerAnalytics> {
             count: sql<number>`count(*)::int`,
           })
           .from(leads)
-          .where(eq(leads.dealerId, dealer.id))
+          .where(and(eq(leads.dealerId, dealer.id), await activeMarketLeadCond()))
           .groupBy(leads.type)) as { type: string; count: number }[])
       : [];
     if (dealer) timeRanges = await computeTimeRanges(dealer.id);
@@ -653,7 +675,7 @@ async function computeTimeRanges(
       last30: sql<number>`count(*) filter (where ${leads.createdAt} >= ${d30})::int`,
     })
     .from(leads)
-    .where(eq(leads.dealerId, dealerId));
+    .where(and(eq(leads.dealerId, dealerId), await activeMarketLeadCond()));
 
   return {
     views: { today: v?.today ?? 0, last7: v?.last7 ?? 0, last30: v?.last30 ?? 0 },

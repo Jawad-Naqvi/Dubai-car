@@ -1,10 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import { desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import { orders, quotes, listings, dealers, users } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { demoStore, demoId, makeReference, type DemoOrder } from "./demo-store";
 import { mockListings } from "@/lib/mock-data";
 import { notify } from "@/lib/notifications";
@@ -339,6 +340,16 @@ export async function createRetailOrder(
 /* ------------------------------------------------------------------ */
 
 async function dbOrdersWhere(clause: ReturnType<typeof eq>): Promise<OrderView[]> {
+  // Scope orders to the active market via the ordered listing's country, so a
+  // buyer's/seller's UAE and India orders are separate.
+  const market = await getActiveMarketCode();
+  const marketScope = inArray(
+    orders.listingId,
+    db
+      .select({ id: listings.id })
+      .from(listings)
+      .where(eq(listings.countryCode, market)),
+  );
   const rows = await db
     .select({
       o: orders,
@@ -347,7 +358,7 @@ async function dbOrdersWhere(clause: ReturnType<typeof eq>): Promise<OrderView[]
     })
     .from(orders)
     .leftJoin(dealers, eq(orders.dealerId, dealers.id))
-    .where(clause)
+    .where(and(clause, marketScope))
     .orderBy(desc(orders.createdAt))
     .limit(200);
   return rows.map((r) => ({

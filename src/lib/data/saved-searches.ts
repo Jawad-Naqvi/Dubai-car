@@ -6,6 +6,7 @@ import { isDbEnabled } from "@/lib/db/enabled";
 import { parseListingParams } from "./search-params";
 import { searchListings } from "./listings";
 import { droppedListingIdsSince } from "./price";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { sendEmail } from "@/lib/notify";
 import { brand } from "@/lib/brand";
 
@@ -60,6 +61,7 @@ export async function createSavedSearch(
     .values({
       userId,
       name: input.name,
+      countryCode: await getActiveMarketCode(),
       query: input.query,
       alertFrequency: input.frequency,
     })
@@ -71,10 +73,16 @@ export async function listSavedSearches(
   userId: string,
 ): Promise<SavedSearchView[]> {
   if (!isDbEnabled()) return [];
+  const market = await getActiveMarketCode();
   const rows = await db
     .select()
     .from(savedSearches)
-    .where(eq(savedSearches.userId, userId))
+    .where(
+      and(
+        eq(savedSearches.userId, userId),
+        eq(savedSearches.countryCode, market),
+      ),
+    )
     .orderBy(desc(savedSearches.createdAt));
   return rows.map(toView);
 }
@@ -125,6 +133,7 @@ export async function runSavedSearchAlerts(
       query: savedSearches.query,
       frequency: savedSearches.alertFrequency,
       lastNotifiedAt: savedSearches.lastNotifiedAt,
+      countryCode: savedSearches.countryCode,
       email: users.email,
     })
     .from(savedSearches)
@@ -144,6 +153,7 @@ export async function runSavedSearchAlerts(
     params.createdAfter = since;
     params.perPage = 5;
     params.sort = "newest";
+    params.countryCode = s.countryCode; // scope alerts to the search's market
     const res = await searchListings(params);
 
     // Price drops on cars matching this search since the last check.
@@ -153,6 +163,7 @@ export async function runSavedSearchAlerts(
       const dropRes = await searchListings({
         ...parseListingParams(s.query),
         ids: droppedIds,
+        countryCode: s.countryCode,
         perPage: 5,
         sort: "price_asc",
       });

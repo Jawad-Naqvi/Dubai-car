@@ -1,19 +1,31 @@
 import "server-only";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { savedListings } from "@/lib/db/schema";
+import { savedListings, listings } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
+import { getActiveMarketCode } from "@/lib/market-active";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Listing ids the user has saved, newest first. */
+/**
+ * Listing ids the user has saved in the ACTIVE market, newest first. Saved
+ * cars are scoped per market (via the listing's country): a car saved on the
+ * UAE site never shows up on the India site and vice versa.
+ */
 export async function getSavedIds(userId: string): Promise<string[]> {
   if (!isDbEnabled()) return [];
+  const market = await getActiveMarketCode();
   const rows = await db
     .select({ listingId: savedListings.listingId })
     .from(savedListings)
-    .where(eq(savedListings.userId, userId))
+    .innerJoin(listings, eq(listings.id, savedListings.listingId))
+    .where(
+      and(
+        eq(savedListings.userId, userId),
+        eq(listings.countryCode, market),
+      ),
+    )
     .orderBy(desc(savedListings.createdAt));
   return rows.map((r) => r.listingId);
 }
