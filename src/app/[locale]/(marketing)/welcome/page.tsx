@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { AccountTypePicker } from "@/components/onboarding/account-type-picker";
 import { getOnboardingState } from "@/lib/data/onboarding";
+import { getActiveMarket } from "@/lib/market-active";
 
 export const dynamic = "force-dynamic";
 
@@ -24,12 +25,20 @@ export default async function WelcomePage({
   if (!state.needsTypeChoice) redirect(`/${locale}/post-auth`);
 
   const firstName = state.user.name?.split(" ")[0];
+  // Shipping / freight partners only exist where the market has export.
+  const hasExport = (await getActiveMarket()).features.export;
 
   return (
     <AuthShell
       eyebrow="Welcome"
-      quoteLines={["Buy. Sell.", "Ship.", "One account."]}
-      quoteSub="One login for buyers, dealers and our freight partners. What you can do depends on your account, not on a different door."
+      quoteLines={
+        hasExport ? ["Buy. Sell.", "Ship.", "One account."] : ["Buy. Sell.", "Finance.", "One account."]
+      }
+      quoteSub={
+        hasExport
+          ? "One login for buyers, dealers and our freight partners. What you can do depends on your account, not on a different door."
+          : "One login for buyers, private sellers and dealers. What you can do depends on your account, not on a different door."
+      }
       title={firstName ? `Welcome, ${firstName}` : "Welcome"}
       subtitle="What brings you here? You can change this later."
     >

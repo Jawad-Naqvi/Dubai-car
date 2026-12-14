@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
+import { getMarket } from "@/lib/market";
 import {
   getOrSyncUser,
   emiratesIdInUse,
@@ -40,9 +41,12 @@ export async function getMyIdentity(): Promise<MyIdentity> {
 }
 
 export const verifyIdentitySchema = z.object({
-  emiratesIdNumber: z.string().min(4, "Emirates ID number is required"),
-  emiratesIdFrontUrl: z.string().min(1, "Emirates ID (front) is required"),
-  emiratesIdBackUrl: z.string().min(1, "Emirates ID (back) is required"),
+  // Field names are historical; they hold whichever identity document the
+  // account's market uses (Emirates ID in the UAE, PAN in India).
+  emiratesIdNumber: z.string().min(4, "ID number is required"),
+  emiratesIdFrontUrl: z.string().min(1, "A photo of your ID (front) is required"),
+  // Required only for two-sided documents — enforced per market below.
+  emiratesIdBackUrl: z.string().optional().default(""),
 });
 export type VerifyIdentityInput = z.infer<typeof verifyIdentitySchema>;
 
@@ -69,9 +73,16 @@ export async function submitIdentity(
     return { ok: false, error: "Identity verification needs the database configured." };
   }
 
-  const normalized = normalizeEmiratesId(input.emiratesIdNumber);
+  const idDoc = getMarket(user.homeMarket).idDoc;
+  const normalized = normalizeEmiratesId(input.emiratesIdNumber, user.homeMarket);
   if (normalized.length < 4) {
-    return { ok: false, error: "Please enter a valid Emirates ID number." };
+    return { ok: false, error: `Please enter a valid ${idDoc.label} number.` };
+  }
+  if (user.homeMarket === "IN" && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(normalized)) {
+    return { ok: false, error: "Please enter a valid PAN (format ABCDE1234F)." };
+  }
+  if (idDoc.twoSided && !input.emiratesIdBackUrl) {
+    return { ok: false, error: `${idDoc.label} (back) is required.` };
   }
 
   // One Emirates ID = one account (checked here for a friendly message; the DB
@@ -79,7 +90,7 @@ export async function submitIdentity(
   if (await emiratesIdInUse(normalized, user.id)) {
     return {
       ok: false,
-      error: "This Emirates ID is already registered to another account.",
+      error: `This ${idDoc.label} is already registered to another account.`,
     };
   }
 
@@ -89,7 +100,7 @@ export async function submitIdentity(
       .set({
         emiratesIdNumber: normalized,
         emiratesIdFrontUrl: input.emiratesIdFrontUrl,
-        emiratesIdBackUrl: input.emiratesIdBackUrl,
+        emiratesIdBackUrl: input.emiratesIdBackUrl || null,
         idSubmittedAt: new Date(),
         updatedAt: new Date(),
       })
@@ -98,7 +109,7 @@ export async function submitIdentity(
     // Unique-index violation (concurrent submit of the same ID).
     return {
       ok: false,
-      error: "This Emirates ID is already registered to another account.",
+      error: `This ${idDoc.label} is already registered to another account.`,
     };
   }
 

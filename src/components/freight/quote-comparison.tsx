@@ -1,5 +1,6 @@
 "use client";
 
+import { stableDate } from "@/components/ui/local-time";
 import { useState } from "react";
 import { useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
@@ -146,10 +147,7 @@ export function QuoteComparison({
                           <Clock className="h-2.5 w-2.5" />
                         )}
                         {expired ? "Expired" : "Valid until"}{" "}
-                        {new Date(q.validUntil).toLocaleDateString(undefined, {
-                          day: "numeric",
-                          month: "short",
-                        })}
+                        {stableDate(q.validUntil, { year: false })}
                       </p>
                     )}
                   </div>

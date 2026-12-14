@@ -1,4 +1,5 @@
 import "server-only";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { z } from "zod";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -51,6 +52,8 @@ export interface QuoteMessageView {
 
 export interface QuoteView {
   id: string;
+  /** Market the quote belongs to (formats its amounts). */
+  countryCode?: string;
   reference: string;
   listingId?: string;
   listingTitle?: string;
@@ -146,6 +149,7 @@ function contextFor(
   extra: { sellerEmail?: string; sellerWhatsapp?: string; sellerUserId?: string; buyerUserId?: string } = {},
 ): QuoteNotificationContext {
   return {
+    countryCode: q.countryCode,
     reference: q.reference,
     quantity: q.quotedQuantity ?? q.quantity,
     subject: q.listingTitle ?? "bulk vehicle enquiry",
@@ -242,7 +246,7 @@ export async function createQuoteRequest(
         ? `${listing.year} ${listing.make} ${listing.model}`
         : undefined,
       dealerSlug: dealer?.slug,
-      dealerName: dealer?.name ?? "DXB Motors partner",
+      dealerName: dealer?.name ?? "Partner dealer",
       buyerId,
       buyerName: input.buyerName,
       buyerEmail: input.buyerEmail,
@@ -265,8 +269,13 @@ export async function createQuoteRequest(
   let dealerId: string | undefined;
   let sellerId: string | undefined;
   let listingTitle: string | undefined;
+  // The quote belongs to the market of the car / dealer it is addressed to,
+  // and can only be raised from inside that market.
+  const activeMarket = await getActiveMarketCode();
+  let countryCode: string = activeMarket;
 
   if (input.listingId) {
+    if (!UUID_RE.test(input.listingId)) throw new Error("Listing not found.");
     const [l] = await db
       .select({
         dealerId: listings.dealerId,
@@ -274,22 +283,33 @@ export async function createQuoteRequest(
         make: listings.make,
         model: listings.model,
         year: listings.year,
+        countryCode: listings.countryCode,
+        status: listings.status,
       })
       .from(listings)
       .where(eq(listings.id, input.listingId))
       .limit(1);
-    if (l) {
-      dealerId = l.dealerId ?? undefined;
-      sellerId = l.sellerId ?? undefined;
-      listingTitle = `${l.year} ${l.make} ${l.model}`;
+    // No orphan quotes: a request must be addressed to a real, live car.
+    if (!l || l.status !== "active") throw new Error("This car is no longer available.");
+    if (l.countryCode !== activeMarket) {
+      throw new Error("This car is not available in your country.");
     }
+    dealerId = l.dealerId ?? undefined;
+    sellerId = l.sellerId ?? undefined;
+    listingTitle = `${l.year} ${l.make} ${l.model}`;
+    countryCode = l.countryCode;
   } else if (input.dealerSlug) {
     const [d] = await db
-      .select({ id: dealers.id })
+      .select({ id: dealers.id, countryCode: dealers.countryCode })
       .from(dealers)
       .where(eq(dealers.slug, input.dealerSlug))
       .limit(1);
-    dealerId = d?.id;
+    if (!d) throw new Error("Dealer not found.");
+    if (d.countryCode !== activeMarket) {
+      throw new Error("This dealer is not available in your country.");
+    }
+    dealerId = d.id;
+    countryCode = d.countryCode;
   }
 
   const reference = makeReference("QT");
@@ -297,6 +317,7 @@ export async function createQuoteRequest(
     .insert(quotes)
     .values({
       reference,
+      countryCode,
       listingId: input.listingId,
       dealerId,
       sellerId,
@@ -329,6 +350,7 @@ export async function createQuoteRequest(
       contextFor(
         {
           id: row.id,
+          countryCode,
           reference,
           listingId: input.listingId,
           listingTitle,
@@ -357,7 +379,12 @@ export async function createQuoteRequest(
 
 async function dbQuotesWhere(
   clause: ReturnType<typeof eq> | undefined,
+  opts: { anyMarket?: boolean } = {},
 ): Promise<QuoteView[]> {
+  // Lists are per market; a by-id read (already authorised per party) is not.
+  const where = opts.anyMarket
+    ? clause
+    : and(clause, eq(quotes.countryCode, await getActiveMarketCode()));
   const rows = await db
     .select({
       q: quotes,
@@ -370,7 +397,7 @@ async function dbQuotesWhere(
     .from(quotes)
     .leftJoin(dealers, eq(quotes.dealerId, dealers.id))
     .leftJoin(listings, eq(quotes.listingId, listings.id))
-    .where(clause)
+    .where(where)
     .orderBy(desc(quotes.createdAt))
     .limit(200);
 
@@ -395,6 +422,7 @@ async function dbQuotesWhere(
 
   return rows.map((r) => ({
     id: r.q.id,
+    countryCode: r.q.countryCode,
     reference: r.q.reference,
     listingId: r.q.listingId ?? undefined,
     listingTitle: r.make ? `${r.year} ${r.make} ${r.model}` : undefined,
@@ -459,13 +487,60 @@ export async function getQuoteById(id: string): Promise<QuoteView | null> {
     const q = demoStore().quotes.find((x) => x.id === id || x.reference === id);
     return q ? demoToView(q, demoMessages(q.id)) : null;
   }
+  if (!UUID_RE.test(id)) return null;
   try {
-    const rows = await dbQuotesWhere(eq(quotes.id, id));
+    const rows = await dbQuotesWhere(eq(quotes.id, id), { anyMarket: true });
     return rows[0] ?? null;
   } catch {
     return null;
   }
 }
+
+export type QuoteParty = "buyer" | "seller" | "admin";
+
+/**
+ * Which side of a quote the actor is on — or null when they are not a party.
+ *
+ * Every quote route must ask this first. Without it any signed-in account
+ * could read another company's quote (buyer name, email, phone), price it,
+ * accept it into an order under their own name, or post into its thread.
+ */
+export async function getQuoteParty(
+  id: string,
+  actor: { userId: string; role: string; dealerId?: string | null },
+): Promise<QuoteParty | null> {
+  if (!isDbEnabled()) {
+    // Demo store has no real identities; mirror the role the UI is showing.
+    return actor.role === "admin"
+      ? "admin"
+      : actor.role === "dealer"
+        ? "seller"
+        : "buyer";
+  }
+  if (!UUID_RE.test(id)) return null;
+  const [q] = await db
+    .select({
+      buyerId: quotes.buyerId,
+      dealerId: quotes.dealerId,
+      sellerId: quotes.sellerId,
+    })
+    .from(quotes)
+    .where(eq(quotes.id, id))
+    .limit(1);
+  if (!q) return null;
+  if (
+    (!!q.dealerId && q.dealerId === actor.dealerId) ||
+    (!!q.sellerId && q.sellerId === actor.userId)
+  ) {
+    return "seller";
+  }
+  if (!!q.buyerId && q.buyerId === actor.userId) return "buyer";
+  if (actor.role === "admin") return "admin";
+  return null;
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /* ------------------------------------------------------------------ */
 /* Transitions                                                         */
@@ -501,6 +576,11 @@ export async function respondToQuote(
 
   const existing = await getQuoteById(id);
   if (!existing) return null;
+  // A quote can be (re-)priced only while it is still open. Re-pricing an
+  // accepted quote would change the terms under an order that already exists.
+  if (!["requested", "under_review", "responded"].includes(existing.status)) {
+    throw new Error(`A quote that is ${existing.status} can no longer be priced.`);
+  }
   const qty = input.quotedQuantity ?? existing.quantity;
   await db
     .update(quotes)
@@ -537,6 +617,9 @@ export async function acceptQuote(
   if (quote.status !== "responded") {
     throw new Error("Only a priced quote can be accepted.");
   }
+  if (quote.validUntil && new Date(quote.validUntil).getTime() < Date.now()) {
+    throw new Error("This quote has expired — ask the seller to re-issue it.");
+  }
 
   const now = new Date();
   if (!isDbEnabled()) {
@@ -546,10 +629,16 @@ export async function acceptQuote(
       q.updatedAt = now.toISOString();
     }
   } else {
-    await db
+    // Atomic: only ONE request can flip responded → accepted, so a double
+    // click (or two tabs) can never create two orders from one quote.
+    const flipped = await db
       .update(quotes)
       .set({ status: "accepted", updatedAt: now })
-      .where(eq(quotes.id, quote.id));
+      .where(and(eq(quotes.id, quote.id), eq(quotes.status, "responded")))
+      .returning({ id: quotes.id });
+    if (flipped.length === 0) {
+      throw new Error("This quote has already been accepted.");
+    }
   }
 
   const order = await createOrderFromQuote(quote, buyerId);
@@ -573,6 +662,11 @@ export async function declineQuote(
 ): Promise<QuoteView | null> {
   const quote = await getQuoteById(id);
   if (!quote) return null;
+  // Only an open quote can be declined/withdrawn. Declining an accepted one
+  // would leave its order alive against a "declined" quote.
+  if (!["requested", "under_review", "responded"].includes(quote.status)) {
+    throw new Error(`A quote that is ${quote.status} can no longer be declined.`);
+  }
   const now = new Date();
   const status: QuoteStatus = by === "buyer" ? "withdrawn" : "declined";
 

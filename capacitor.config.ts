@@ -28,6 +28,11 @@ const config: CapacitorConfig = {
     // Allow Clerk + provider CDNs to load inside the native WebView.
     allowNavigation: [
       "*.dxbmotors.ae",
+      // India market domain (see MARKETS in src/lib/market.ts). The same shell
+      // can be pointed at either market with CAP_SERVER_URL; a separately
+      // branded India app (own appId / appName / icons) is a client decision.
+      "motorsindia.in",
+      "*.motorsindia.in",
       "*.clerk.accounts.dev",
       "*.clerk.com",
       "*.vercel.app",

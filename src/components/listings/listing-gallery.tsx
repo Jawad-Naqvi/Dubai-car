@@ -15,6 +15,7 @@ import {
 import { SaveButton } from "./save-button";
 import { CompareButton } from "./compare-button";
 import { cn } from "@/lib/utils";
+import { useMarket } from "@/components/market/market-provider";
 
 /**
  * cars.com-style VDP gallery: mosaic hero (one large tile + 2×2 grid) with a
@@ -37,6 +38,7 @@ export function ListingGallery({
     reserved?: boolean;
   };
 }) {
+  const exportEnabled = useMarket().features.export;
   const safe = images.filter(Boolean);
   const list = safe.length ? safe : [""];
   const [viewer, setViewer] = useState<number | null>(null);
@@ -80,7 +82,7 @@ export function ListingGallery({
   const badgeRow = (
     <div className="absolute top-3 left-3 flex flex-wrap gap-1 z-10">
       {badges.featured && <Badge tone="featured">Featured</Badge>}
-      {badges.exportReady && <Badge tone="export">Export Ready</Badge>}
+      {exportEnabled && badges.exportReady && <Badge tone="export">Export Ready</Badge>}
       {badges.inspected && (
         <Badge tone="inspected">
           <BadgeCheck className="h-2 w-2 mr-0.5" /> Inspected

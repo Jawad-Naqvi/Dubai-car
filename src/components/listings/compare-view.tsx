@@ -18,7 +18,9 @@ type Row = {
 
 export function CompareView({ locale = "en" }: { locale?: "en" | "ar" }) {
   const money = useMoney();
-  const loanApr = useMarket().loanApr;
+  const market = useMarket();
+  const loanApr = market.loanApr;
+  const isUAE = market.code === "AE";
   const { ids, toggle, clear } = useCompare();
   const [items, setItems] = useState<MockListing[] | null>(null);
 
@@ -30,12 +32,18 @@ export function CompareView({ locale = "en" }: { locale?: "en" | "ar" }) {
     let cancelled = false;
     fetch(`/api/listings?ids=${ids.join(",")}`)
       .then((r) => r.json())
-      .then((d) => !cancelled && setItems(d.items ?? []))
+      .then((d) => {
+        if (cancelled) return;
+        // Never render a listing from another market (a stale cross-market id
+        // would show its price in the wrong currency).
+        const all: MockListing[] = d.items ?? [];
+        setItems(all.filter((l) => (l.countryCode ?? "AE") === market.code));
+      })
       .catch(() => !cancelled && setItems([]));
     return () => {
       cancelled = true;
     };
-  }, [ids]);
+  }, [ids, market.code]);
 
   if (items !== null && items.length === 0) {
     return (
@@ -64,10 +72,12 @@ export function CompareView({ locale = "en" }: { locale?: "en" | "ar" }) {
     { label: "Body type", get: (l) => l.bodyType },
     { label: "Fuel", get: (l) => l.fuel },
     { label: "Transmission", get: (l) => l.transmission },
-    { label: "Regional spec", get: (l) => l.regionalSpec },
+    ...(isUAE ? [{ label: "Regional spec", get: (l: MockListing) => l.regionalSpec }] : []),
     { label: "Exterior colour", get: (l) => l.exteriorColor },
-    { label: "Emirate", get: (l) => l.emirate },
-    { label: "Export ready", get: (l) => (l.isExportReady ? "Yes" : "—") },
+    { label: market.regionLabel, get: (l) => l.emirate },
+    ...(market.features.export
+      ? [{ label: "Export ready", get: (l: MockListing) => (l.isExportReady ? "Yes" : "—") }]
+      : []),
     { label: "Inspected", get: (l) => (l.isInspected ? "Yes" : "—") },
     { label: "Dealer", get: (l) => l.dealer.name },
   ];
@@ -87,7 +97,7 @@ export function CompareView({ locale = "en" }: { locale?: "en" | "ar" }) {
         </p>
         <button
           onClick={clear}
-          className="text-[10px] text-muted hover:text-[#141414]"
+          className="text-xs text-muted hover:text-[#141414] min-h-[40px] px-2 -mr-2"
         >
           Clear all
         </button>
@@ -105,7 +115,7 @@ export function CompareView({ locale = "en" }: { locale?: "en" | "ar" }) {
                     <button
                       onClick={() => toggle(l.id)}
                       aria-label="Remove"
-                      className="absolute top-1 right-1 h-6 w-6 rounded-full bg-white/90 border border-[#E5E5EA] text-[#141414] grid place-items-center hover:bg-white"
+                      className="absolute top-1 right-1 h-8 w-8 rounded-full bg-white/90 border border-[#E5E5EA] text-[#141414] grid place-items-center hover:bg-white"
                     >
                       <X className="h-3 w-3" />
                     </button>

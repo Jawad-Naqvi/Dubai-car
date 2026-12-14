@@ -3,7 +3,7 @@ import { setRequestLocale } from "next-intl/server";
 import { MarketCards } from "./market-cards";
 
 export const metadata: Metadata = {
-  title: "Select your country — DXB Motors",
+  title: "Select your country",
   description:
     "Choose your market to buy, finance, manage and sell pre-owned cars.",
 };

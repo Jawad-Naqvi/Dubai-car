@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useMarket } from "@/components/market/market-provider";
+import { useMarket, useMoney } from "@/components/market/market-provider";
 
 /**
  * Loan pre-approval capture. Replaces the old dead-end "/contact" link: collects
@@ -33,7 +33,13 @@ export function FinancePreapprovalButton({
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const currency = useMarket().currency;
+  const market = useMarket();
+  const money = useMoney();
+  const currency = market.currency;
+  // UAE keeps its existing "AED 385,000" string; other markets use their own
+  // symbol and grouping (₹3,85,000).
+  const fmtAmount = (n: number) =>
+    market.code === "AE" ? `${currency} ${n.toLocaleString()}` : money(n);
   const [done, setDone] = useState(false);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -50,7 +56,7 @@ export function FinancePreapprovalButton({
     }
     const message = [
       `Finance pre-approval request${bank ? ` — ${bank}` : ""}.`,
-      amount ? `Loan amount: ${currency} ${amount.toLocaleString()}` : null,
+      amount ? `Loan amount: ${fmtAmount(amount)}` : null,
       termYears ? `Term: ${termYears} years` : null,
       aprFrom ? `Rate from: ${aprFrom}%` : null,
       income ? `Monthly income: ${currency} ${income}` : null,
@@ -135,7 +141,7 @@ export function FinancePreapprovalButton({
                   <p className="text-xs text-muted">
                     No impact on your credit score.
                     {amount
-                      ? ` For ${currency} ${amount.toLocaleString()} over ${termYears} years.`
+                      ? ` For ${fmtAmount(amount)} over ${termYears} years.`
                       : ""}
                   </p>
                 </div>

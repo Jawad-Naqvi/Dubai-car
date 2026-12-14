@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Link } from "@/i18n/routing";
 import Image from "next/image";
 import { getCatalogModel } from "@/lib/data/catalog";
+import { getActiveMarket } from "@/lib/market-active";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/marketing/home/reveal";
 import { ArrowLeft, Search, RefreshCw } from "lucide-react";
@@ -29,6 +30,7 @@ export default async function CatalogModelPage({
   const { locale, make, model } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("catalog");
+  const market = await getActiveMarket();
 
   const detail = await getCatalogModel(make, model);
   if (!detail) notFound();
@@ -122,7 +124,9 @@ export default async function CatalogModelPage({
                 className="inline-flex items-center gap-1.5"
               >
                 <Search className="h-3.5 w-3.5" />
-                {t("findUsed", { model: detail.name })}
+                {market.code === "AE"
+                  ? t("findUsed", { model: detail.name })
+                  : `Find used ${detail.name} in ${market.name}`}
               </Link>
             </Button>
             <Button asChild variant="gold_outline" size="lg">

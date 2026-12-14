@@ -25,6 +25,18 @@ export default async function PricingPage({
   // markets format in their own currency.
   const money = (n: number) =>
     market.code === "AE" ? formatAED(n, locale as "en" | "ar") : formatMoney(n, market);
+  // Export-related plan features / add-ons only exist where export does.
+  const hasExport = market.features.export;
+  const tierFeatures = (features: string[]) =>
+    hasExport ? features : features.filter((f) => !/export/i.test(f));
+  const addOns = [
+    { name: "Featured listing", price: money(market.addOnPrices.featuredListing), desc: "Top of search for 7 days" },
+    { name: "Homepage banner", price: `From ${money(market.addOnPrices.homepageBannerWeekly)}/wk`, desc: "Hero exposure to all visitors" },
+    { name: "Category sponsor", price: `${money(market.addOnPrices.categorySponsorMonthly)}/mo`, desc: "Top of a make or body type" },
+    ...(hasExport
+      ? [{ name: "B2B export visibility", price: `${money(market.addOnPrices.exportVisibilityMonthly)}/mo`, desc: "Appear in the export module" }]
+      : []),
+  ];
 
   return (
     <>
@@ -33,7 +45,7 @@ export default async function PricingPage({
         <div className="relative mx-auto max-w-7xl px-6 lg:px-6 text-center">
           <Eyebrow tone="gold">DEALER PLANS</Eyebrow>
           <h1 className="mt-6 text-3xl lg:text-5xl font-light tracking-tight leading-[1.05] max-w-3xl mx-auto">
-            {t("title")}
+            {market.code === "AE" ? t("title") : "Dealer plans built for every dealership size."}
           </h1>
           <p className="mt-6 text-sm text-secondary max-w-xl mx-auto">
             {t("subtitle")}
@@ -81,7 +93,7 @@ export default async function PricingPage({
                             : `${tier.listings} listings`}
                         </p>
                         <ul className="mt-6 space-y-3 flex-1">
-                          {tier.features.map((f) => (
+                          {tierFeatures(tier.features).map((f) => (
                             <li key={f} className="flex items-start gap-2 text-sm text-secondary">
                               <CheckCircle2 className="h-4 w-4 text-[#8136B2] flex-shrink-0 mt-0.5" />
                               <span>{f}</span>
@@ -113,7 +125,7 @@ export default async function PricingPage({
                           : `${tier.listings} listings`}
                       </p>
                       <ul className="mt-6 space-y-3 flex-1">
-                        {tier.features.map((f) => (
+                        {tierFeatures(tier.features).map((f) => (
                           <li
                             key={f}
                             className="flex items-start gap-2 text-sm text-secondary"
@@ -146,13 +158,12 @@ export default async function PricingPage({
             <h2 className="mt-4 text-2xl lg:text-3xl font-bold tracking-tight">
               Boost reach when you need it
             </h2>
-            <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[
-                { name: "Featured listing", price: money(market.addOnPrices.featuredListing), desc: "Top of search for 7 days" },
-                { name: "Homepage banner", price: `From ${money(market.addOnPrices.homepageBannerWeekly)}/wk`, desc: "Hero exposure to all visitors" },
-                { name: "Category sponsor", price: `${money(market.addOnPrices.categorySponsorMonthly)}/mo`, desc: "Top of a make or body type" },
-                { name: "B2B export visibility", price: `${money(market.addOnPrices.exportVisibilityMonthly)}/mo`, desc: "Appear in the export module" },
-              ].map((a) => (
+            <div
+              className={`mt-10 grid grid-cols-1 md:grid-cols-2 gap-4 ${
+                addOns.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"
+              }`}
+            >
+              {addOns.map((a) => (
                 <div
                   key={a.name}
                   className="rounded-2xl bg-white border border-[#E5E5EA] shadow-card p-6 hover:shadow-card-hover hover:border-[#D8D4C6] transition-all"

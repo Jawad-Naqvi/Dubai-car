@@ -5,10 +5,24 @@ import {
   acceptQuote,
   declineQuote,
   getQuoteById,
+  getQuoteParty,
   respondToQuote,
   markQuoteUnderReview,
 } from "@/lib/data/quotes";
-import { getOrSyncUser } from "@/lib/data/users";
+import { getOrSyncUser, getCurrentDealer } from "@/lib/data/users";
+
+/** The caller's side of this quote, or null when they are not a party to it. */
+async function partyFor(id: string) {
+  const user = await getOrSyncUser().catch(() => null);
+  if (!user) return { user: null, party: null } as const;
+  const dealer = await getCurrentDealer().catch(() => null);
+  const party = await getQuoteParty(id, {
+    userId: user.id,
+    role: user.role,
+    dealerId: dealer?.id,
+  });
+  return { user, party } as const;
+}
 
 /**
  * PATCH /api/quotes/[id] — drive the quote lifecycle.
@@ -25,21 +39,30 @@ export async function PATCH(
 ) {
   const { userId } = await auth();
   if (!userId) return new NextResponse("Unauthorized", { status: 401 });
-  const user = await getOrSyncUser().catch(() => null);
-  if (!user) return new NextResponse("Unauthorized", { status: 401 });
-
   const { id } = await params;
+  const { user, party } = await partyFor(id);
+  if (!user) return new NextResponse("Unauthorized", { status: 401 });
+  // Not a party to this quote: same answer as "does not exist".
+  if (!party) return new NextResponse("Not found", { status: 404 });
+  const isSellerSide = party === "seller" || party === "admin";
+
   const body = await req.json().catch(() => ({}));
   const action = body.action as string | undefined;
+  const FORBIDDEN = NextResponse.json(
+    { error: "You can't do that on this quote." },
+    { status: 403 },
+  );
 
   try {
     switch (action) {
       case "respond": {
+        if (!isSellerSide) return FORBIDDEN;
         const quote = await respondToQuote(id, body);
         if (!quote) return new NextResponse("Not found", { status: 404 });
         return NextResponse.json({ quote });
       }
       case "accept": {
+        if (party !== "buyer") return FORBIDDEN;
         const result = await acceptQuote(id, user.id);
         if (!result) return new NextResponse("Not found", { status: 404 });
         return NextResponse.json({
@@ -48,12 +71,15 @@ export async function PATCH(
         });
       }
       case "decline": {
-        const by = body.by === "seller" ? "seller" : "buyer";
+        // Which side declines is decided by who the caller IS, not by a
+        // field in the request body.
+        const by = isSellerSide ? "seller" : "buyer";
         const quote = await declineQuote(id, by, body.reason);
         if (!quote) return new NextResponse("Not found", { status: 404 });
         return NextResponse.json({ quote });
       }
       case "review": {
+        if (!isSellerSide) return FORBIDDEN;
         await markQuoteUnderReview(id);
         return NextResponse.json({ ok: true });
       }
@@ -81,6 +107,8 @@ export async function GET(
   const { userId } = await auth();
   if (!userId) return new NextResponse("Unauthorized", { status: 401 });
   const { id } = await params;
+  const { party } = await partyFor(id);
+  if (!party) return new NextResponse("Not found", { status: 404 });
   const quote = await getQuoteById(id);
   if (!quote) return new NextResponse("Not found", { status: 404 });
   return NextResponse.json({ quote });

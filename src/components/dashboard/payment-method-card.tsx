@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { brand } from "@/lib/brand";
+import { useMarket } from "@/components/market/market-provider";
 import { CreditCard, Loader2 } from "lucide-react";
 
 /**
@@ -13,6 +13,7 @@ import { CreditCard, Loader2 } from "lucide-react";
  * real Stripe customer billing portal; until then it's an honest empty state.
  */
 export function PaymentMethodCard({ gatewayEnabled }: { gatewayEnabled: boolean }) {
+  const market = useMarket();
   const [busy, setBusy] = useState(false);
 
   const openPortal = async () => {
@@ -54,7 +55,7 @@ export function PaymentMethodCard({ gatewayEnabled }: { gatewayEnabled: boolean 
       ) : (
         <Button asChild variant="ghost" size="sm" className="mt-5 w-full">
           <a
-            href={`mailto:${brand.supportEmail}?subject=${encodeURIComponent("Billing question")}`}
+            href={`mailto:${market.supportEmail}?subject=${encodeURIComponent("Billing question")}`}
           >
             Contact billing support
           </a>

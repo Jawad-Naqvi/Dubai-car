@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { addQuoteMessage } from "@/lib/data/quotes";
-import { getOrSyncUser } from "@/lib/data/users";
+import { addQuoteMessage, getQuoteParty } from "@/lib/data/quotes";
+import { getOrSyncUser, getCurrentDealer } from "@/lib/data/users";
 
 /** POST /api/quotes/[id]/messages — negotiation thread on a quote. */
 export async function POST(
@@ -20,9 +20,17 @@ export async function POST(
     return NextResponse.json({ error: "Message is required" }, { status: 422 });
   }
 
-  // A dealer/admin account posts as the seller side of the thread.
-  const from =
-    user.role === "dealer" || user.role === "admin" ? "dealer" : "buyer";
+  // Only a party to the quote may post, and the side they post as comes from
+  // their relationship to THIS quote — not from their account role (a dealer
+  // can be the buyer on someone else's quote).
+  const dealer = await getCurrentDealer().catch(() => null);
+  const party = await getQuoteParty(id, {
+    userId: user.id,
+    role: user.role,
+    dealerId: dealer?.id,
+  });
+  if (!party) return new NextResponse("Not found", { status: 404 });
+  const from = party === "buyer" ? "buyer" : "dealer";
   const message = await addQuoteMessage(id, from, text.slice(0, 4000));
   if (!message) return new NextResponse("Not found", { status: 404 });
   return NextResponse.json({ message }, { status: 201 });

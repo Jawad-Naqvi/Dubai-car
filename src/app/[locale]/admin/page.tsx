@@ -1,6 +1,7 @@
 import { DashboardHeader } from "@/components/dashboard/header";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { formatAED } from "@/lib/utils";
+import { formatMoneyFor } from "@/lib/market";
+import { getActiveMarket } from "@/lib/market-active";
 import { searchListings } from "@/lib/data/listings";
 import {
   getAdminDealers,
@@ -29,6 +30,9 @@ const FLAGS: Record<string, string> = {
 };
 
 export default async function AdminOverview() {
+  // The whole console is scoped to the admin's selected market (data/admin.ts).
+  const market = await getActiveMarket();
+  const formatAED = (n: number) => formatMoneyFor(n, market.code);
   const [listingRes, dealers, users, queue, revenue, leads] = await Promise.all([
     searchListings({ perPage: 1 }),
     getAdminDealers(),
@@ -45,7 +49,7 @@ export default async function AdminOverview() {
     { icon: Car, label: "Active listings", value: listingRes.total.toLocaleString(), sub: `${queue.length} pending review` },
     { icon: Building2, label: "Dealers", value: String(dealers.length), sub: `${pendingDealers} unverified` },
     { icon: Users, label: "Users", value: users.length.toLocaleString(), sub: `${buyers} buyers` },
-    { icon: TrendingUp, label: "MRR", value: formatAED(revenue.totalMRR), sub: "subscriptions + fees" },
+    { icon: TrendingUp, label: "MRR", value: formatAED(revenue.totalMRR), sub: `subscriptions + fees · ${market.shortName}` },
   ];
 
   const exportLeads = leads.filter((l) => l.type === "export_inquiry" && l.destinationCountry);
@@ -119,7 +123,7 @@ export default async function AdminOverview() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="rounded-2xl bg-white shadow-card border border-[#E5E5EA] p-4">
             <Eyebrow tone="gold">REVENUE BY STREAM</Eyebrow>
-            <h3 className="mt-3 text-xs font-semibold text-[#141414]">This period</h3>
+            <h3 className="mt-3 text-xs font-semibold text-[#141414]">This period · {market.shortName}</h3>
             <div className="mt-5 space-y-3">
               {revenue.streams.map((row) => (
                 <div key={row.label}>

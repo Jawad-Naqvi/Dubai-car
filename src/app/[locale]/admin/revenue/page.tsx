@@ -1,27 +1,28 @@
 import { DashboardHeader } from "@/components/dashboard/header";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { formatAED } from "@/lib/utils";
+import { formatMoneyFor } from "@/lib/market";
+import { getActiveMarket } from "@/lib/market-active";
 import { getRevenueData } from "@/lib/data/admin";
 
 export default async function AdminRevenuePage() {
+  // Revenue is per market and in that market's currency (data/admin.ts).
+  const market = await getActiveMarket();
+  const formatAED = (n: number) => formatMoneyFor(n, market.code);
   const revenue = await getRevenueData();
   const mrr = revenue.totalMRR;
   const activeSubs = revenue.subscriptionSplit.reduce((s, r) => s + r.count, 0);
   const arpu = activeSubs > 0 ? Math.round(mrr / activeSubs) : 0;
 
-  // Illustrative 6-month ramp anchored to the live MRR.
-  const months = ["Dec", "Jan", "Feb", "Mar", "Apr", "May"];
-  const trend = months.map((month, i) => ({
-    month,
-    value: Math.round(mrr * (0.6 + (i / (months.length - 1)) * 0.4)),
-  }));
-  const max = Math.max(1, ...trend.map((m) => m.value));
-
   return (
     <>
-      <DashboardHeader title="Revenue" subtitle="Across all monetisation streams" />
+      <DashboardHeader title="Revenue" subtitle={`Across all monetisation streams · ${market.name}`} />
 
       <main className="p-5 space-y-4">
+<p className="rounded-xl border border-[#E5E5EA] bg-white px-4 py-2.5 text-[11px] text-muted">
+          {market.flag} {market.name} only, in {market.currency}. Switch country to see
+          the other market — figures are never combined across currencies.
+        </p>
+
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             { label: "MRR", value: formatAED(mrr) },
@@ -29,31 +30,16 @@ export default async function AdminRevenuePage() {
             { label: "Active subscriptions", value: String(activeSubs) },
             { label: "ARPU", value: formatAED(arpu) },
           ].map((k) => (
-            <div key={k.label} className="rounded-2xl bg-white shadow-card border border-[#E5E5EA] p-5">
-              <div className="text-base font-bold text-[#141414]">{k.value}</div>
+            <div key={k.label} className="min-w-0 rounded-2xl bg-white shadow-card border border-[#E5E5EA] p-4 sm:p-5">
+              <div className="text-base font-bold text-[#141414] break-words">{k.value}</div>
               <div className="text-xs text-muted mt-2">{k.label}</div>
             </div>
           ))}
         </div>
 
-        <div className="rounded-2xl bg-white shadow-card border border-[#E5E5EA] p-4">
-          <Eyebrow tone="gold">MRR TREND</Eyebrow>
-          <h3 className="mt-3 text-xs font-semibold text-[#141414]">Last 6 months (projected)</h3>
-          <div className="mt-6 flex items-end justify-between gap-3 h-64 px-2">
-            {trend.map((m) => (
-              <div key={m.month} className="flex-1 flex flex-col items-center gap-2">
-                <div className="text-[10px] text-secondary font-semibold">
-                  {formatAED(m.value)}
-                </div>
-                <div
-                  className="w-full rounded-t-lg bg-[#8136B2]"
-                  style={{ height: `${(m.value / max) * 80}%` }}
-                />
-                <div className="text-xs text-muted">{m.month}</div>
-              </div>
-            ))}
-          </div>
-        </div>
+        {/* The "MRR trend" chart that stood here was not data: it drew a fixed
+            60%→100% ramp of today's MRR under hard-coded month names. Removed
+            until revenue is recorded per month and a real series exists. */}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="rounded-2xl bg-white shadow-card border border-[#E5E5EA] p-4">

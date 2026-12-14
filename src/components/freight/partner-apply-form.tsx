@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Send, CheckCircle2 } from "lucide-react";
+import { useMarket } from "@/components/market/market-provider";
 
 interface CountryOption {
   code: string;
@@ -15,6 +16,7 @@ interface CountryOption {
  * once an admin sends an invitation.
  */
 export function PartnerApplyForm({ countries }: { countries: CountryOption[] }) {
+  const dialCode = useMarket().dialCode;
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
@@ -104,7 +106,7 @@ export function PartnerApplyForm({ countries }: { countries: CountryOption[] }) 
             label="Phone"
             value={form.phone}
             onChange={(v) => set("phone", v)}
-            placeholder="+971 …"
+            placeholder={`${dialCode} …`}
             optional
           />
           <label className="block">

@@ -63,6 +63,23 @@ export function HomeSearchBy() {
     };
   }, [query]);
 
+  // Makes with stock, the market's popular makes first (UAE order unchanged).
+  const makeOptions = useMemo(() => {
+    const opts = makes.map((m) => ({
+      value: m.value,
+      label: `${m.value} (${m.count})`,
+    }));
+    if (market.code === "AE") return opts;
+    const rank = (v: string) => {
+      const i = market.popularMakes.indexOf(v);
+      return i === -1 ? market.popularMakes.length : i;
+    };
+    return opts
+      .map((o, i) => ({ o, i }))
+      .sort((a, b) => rank(a.o.value) - rank(b.o.value) || a.i - b.i)
+      .map((x) => x.o);
+  }, [makes, market]);
+
   // Full lineup for the chosen make (catalogue), with in-stock counts merged.
   const modelOptions = useMemo(() => {
     if (!make) return [];
@@ -112,10 +129,7 @@ export function HomeSearchBy() {
             setModel("");
           }}
           placeholder="All makes"
-          options={makes.map((m) => ({
-            value: m.value,
-            label: `${m.value} (${m.count})`,
-          }))}
+          options={makeOptions}
         />
         <LabeledSelect
           joined
@@ -144,7 +158,7 @@ export function HomeSearchBy() {
         {loading && total === null ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
-          <>Show {total?.toLocaleString() ?? 0} matches</>
+          <>Show {total?.toLocaleString("en-US") ?? 0} matches</>
         )}
       </button>
     </div>

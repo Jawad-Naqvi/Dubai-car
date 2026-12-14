@@ -131,15 +131,21 @@ export interface DerivableListing {
   kms: number;
   isNew?: boolean;
   emirate?: string;
+  /** Market of the car — picks that market's inspector names. */
+  countryCode?: string;
 }
 
 const ANCHOR_MS = Date.UTC(2026, 6, 1); // 2026-07-01, fixed so dates are stable
-const INSPECTORS = [
-  "AutoInspect Gulf",
-  "CarChecked UAE",
-  "Emirates Motor Inspection",
-  "TrustCheck Dubai",
-];
+const INSPECTORS_BY_MARKET: Record<string, string[]> = {
+  AE: [
+    "AutoInspect Gulf",
+    "CarChecked UAE",
+    "Emirates Motor Inspection",
+    "TrustCheck Dubai",
+  ],
+  // TODO(client): real India inspection partners. Neutral label until then.
+  IN: ["Independent inspection partner"],
+};
 
 /**
  * Build a realistic report for a listing. Newer/lower-km cars pass clean; older,
@@ -181,6 +187,8 @@ export function deriveInspection(l: DerivableListing): InspectionReport {
 
   const daysAgo = Math.floor(rand(l.id + "d") * 45) + 2;
   const inspectedAt = new Date(ANCHOR_MS - daysAgo * 86_400_000).toISOString();
+  const INSPECTORS =
+    INSPECTORS_BY_MARKET[l.countryCode ?? "AE"] ?? INSPECTORS_BY_MARKET.AE;
   const inspectorName = INSPECTORS[hash(l.id) % INSPECTORS.length];
 
   return {

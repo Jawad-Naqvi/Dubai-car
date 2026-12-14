@@ -20,10 +20,17 @@ export async function dealRatingFromDb(
   model: string,
   priceAED: number,
   excludeId?: string,
+  /** Market of the listing being rated. Peers MUST share it: prices are stored
+   *  in each market's own currency, so INR and AED are never comparable. */
+  countryCode: string = "AE",
 ): Promise<string | null> {
+  const sameMarket = and(
+    eq(listings.make, make),
+    eq(listings.countryCode, countryCode),
+  );
   const where = excludeId
-    ? and(eq(listings.make, make), ne(listings.id, excludeId))
-    : eq(listings.make, make);
+    ? and(sameMarket, ne(listings.id, excludeId))
+    : sameMarket;
   const peers = await db
     .select({
       make: listings.make,

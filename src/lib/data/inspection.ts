@@ -55,6 +55,12 @@ export async function getInspection(
     }
   }
 
+  // With a real database, only a REAL report (submitted by the dealer or an
+  // admin, above) is ever shown. The generated report below — invented
+  // inspector, date and pass/advisory results — is sample content for demo
+  // mode only; presenting it on a live listing would misrepresent the car.
+  if (isDbEnabled()) return null;
+
   if (!listing.isInspected) return null;
   return deriveInspection({
     id: listing.id,
@@ -64,6 +70,7 @@ export async function getInspection(
     kms: listing.kms,
     isNew: listing.isNew,
     emirate: listing.emirate,
+    countryCode: listing.countryCode,
   });
 }
 

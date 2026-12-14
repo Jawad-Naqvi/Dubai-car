@@ -1,4 +1,5 @@
 import "server-only";
+import { getMarket } from "@/lib/market";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -36,7 +37,8 @@ export interface DealerProfile {
   kycStatus: string;
 }
 
-const EMPTY: DealerProfile = {
+/** Demo-mode sample (no database): the showcase dealer. */
+const DEMO: DealerProfile = {
   id: "demo",
   businessName: "Al Futtaim Motors",
   slug: "al-futtaim-motors",
@@ -60,10 +62,40 @@ const EMPTY: DealerProfile = {
   kycStatus: "approved",
 };
 
+/**
+ * A signed-in account with NO dealership (a buyer or private seller). Blank —
+ * it used to return the demo dealer above, so a real buyer opening Profile saw
+ * "Al Futtaim Motors, Dubai, Gold, verified" as if it were their own.
+ * `id: ""` is how callers tell there is no dealer.
+ */
+const NO_DEALER: DealerProfile = {
+  id: "",
+  businessName: "",
+  slug: "",
+  tagline: "",
+  description: "",
+  emirate: "",
+  address: "",
+  phone: "",
+  whatsapp: "",
+  website: "",
+  logoUrl: "",
+  subscriptionTier: "free",
+  isVerified: false,
+  rating: 0,
+  reviewCount: 0,
+  emiratesIdNumber: "",
+  emiratesIdFrontUrl: "",
+  emiratesIdBackUrl: "",
+  tradeLicense: "",
+  tradeLicenseDocUrl: "",
+  kycStatus: "none",
+};
+
 export async function getDealerProfile(): Promise<DealerProfile> {
-  if (!isDbEnabled()) return EMPTY;
+  if (!isDbEnabled()) return DEMO;
   const d = await getEffectiveDealer();
-  if (!d) return EMPTY;
+  if (!d) return NO_DEALER;
   return {
     id: d.id,
     businessName: d.businessName,
@@ -134,11 +166,11 @@ export async function updateDealerProfile(raw: unknown): Promise<UpdateProfileRe
   // Emirates ID number change must stay globally unique (one ID = one account).
   let normalizedEid: string | undefined;
   if (emiratesIdNumber !== undefined && emiratesIdNumber.trim() !== "") {
-    normalizedEid = normalizeEmiratesId(emiratesIdNumber);
+    normalizedEid = normalizeEmiratesId(emiratesIdNumber, d.countryCode);
     if (await emiratesIdInUse(normalizedEid, d.userId)) {
       return {
         ok: false,
-        error: "This Emirates ID is already registered to another account.",
+        error: `This ${getMarket(d.countryCode).idDoc.label} is already registered to another account.`,
       };
     }
     dealerSet.emiratesIdNumber = normalizedEid;
@@ -151,7 +183,7 @@ export async function updateDealerProfile(raw: unknown): Promise<UpdateProfileRe
   } catch {
     return {
       ok: false,
-      error: "This Emirates ID is already registered to another account.",
+      error: `This ${getMarket(d.countryCode).idDoc.label} is already registered to another account.`,
     };
   }
 

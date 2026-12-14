@@ -63,6 +63,39 @@ function ValuationForm() {
     }
   };
 
+  // No price model for this market yet: show only the "coming soon" state —
+  // not a form of UAE makes that leads nowhere.
+  if (!market.features.valuation) {
+    const qs = new URLSearchParams();
+    for (const key of ["make", "model", "year", "kms"]) {
+      const val = params.get(key);
+      if (val) qs.set(key, val);
+    }
+    const listHref = qs.toString() ? `/sell/new?${qs.toString()}` : "/sell/new";
+    return (
+      <section className="relative pt-12 pb-24 overflow-hidden">
+        <RadialGlow color="gold" size="xl" className="-top-40 -right-40 opacity-30" />
+        <div className="relative mx-auto max-w-xl px-6 text-center">
+          <Eyebrow tone="gold">VALUATION</Eyebrow>
+          <h1 className="mt-6 text-3xl lg:text-5xl font-light tracking-tight leading-[1.05]">
+            Instant valuations are <span className="font-extrabold">coming soon</span>
+          </h1>
+          <p className="mt-4 text-sm text-secondary">
+            {`We're still building our price model for ${market.name}. In the meantime, list your car and set your own asking price — buyers see it in ${market.currency}.`}
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Button asChild variant="gold" size="lg">
+              <Link href={listHref}>List my car</Link>
+            </Button>
+            <Button asChild variant="ghost" size="lg">
+              <Link href="/buy">Browse similar cars</Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   const sellHref = `/sell/new?make=${encodeURIComponent(make)}&model=${encodeURIComponent(
     model,
   )}&year=${year}&kms=${kms}&price=${v.estimate}`;

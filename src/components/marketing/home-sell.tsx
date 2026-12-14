@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/routing";
 import { useTranslations } from "next-intl";
 import { ChevronDown, ArrowRight } from "lucide-react";
 import { popularMakes, makeModels } from "@/lib/brand";
+import { useMarket } from "@/components/market/market-provider";
 
 const CURRENT_YEAR = 2026;
 const YEARS = Array.from({ length: CURRENT_YEAR - 1995 }, (_, i) => CURRENT_YEAR - i);
@@ -44,7 +45,21 @@ export function HomeSell() {
   const [model, setModel] = useState("");
   const [year, setYear] = useState<string>("");
   const [kms, setKms] = useState<string>("");
-  const [intent, setIntent] = useState<"estimate" | "list">("estimate");
+  const [chosenIntent, setIntent] = useState<"estimate" | "list">("estimate");
+
+  const market = useMarket();
+  const isUAE = market.code === "AE";
+  // No instant valuation in this market yet → the only path is listing the car.
+  const canEstimate = market.features.valuation;
+  const intent = canEstimate ? chosenIntent : "list";
+  // UAE keeps its list as-is; other markets lead with their own popular makes.
+  const makeOptions = useMemo<string[]>(
+    () =>
+      isUAE
+        ? [...popularMakes]
+        : Array.from(new Set([...market.popularMakes, ...popularMakes])),
+    [isUAE, market.popularMakes],
+  );
 
   const models = useMemo(() => (make ? makeModels[make] ?? [] : []), [make]);
 
@@ -61,7 +76,9 @@ export function HomeSell() {
   return (
     <div className="rounded-2xl border border-[#E5E5EA] bg-white/80 backdrop-blur p-3 shadow-card">
       <div className="flex flex-col gap-2">
-        <p className="px-1 text-sm font-semibold text-[#141414]">{t("heading")}</p>
+        <p className="px-1 text-sm font-semibold text-[#141414]">
+          {canEstimate ? t("heading") : "List your car for sale"}
+        </p>
 
         <div className="flex gap-2">
           <Field label={t("make")}>
@@ -75,7 +92,7 @@ export function HomeSell() {
               className={selectCls}
             >
               <option value="">{t("makePlaceholder")}</option>
-              {popularMakes.map((m) => (
+              {makeOptions.map((m) => (
                 <option key={m} value={m}>
                   {m}
                 </option>
@@ -89,7 +106,7 @@ export function HomeSell() {
               value={model}
               onChange={(e) => setModel(e.target.value)}
               list="home-sell-models"
-              placeholder={t("modelPlaceholder")}
+              placeholder={isUAE ? t("modelPlaceholder") : "e.g. Creta"}
               className={inputCls}
             />
             <datalist id="home-sell-models">
@@ -132,6 +149,7 @@ export function HomeSell() {
         </div>
 
         {/* Intent — instant estimate vs. list it yourself */}
+        {canEstimate && (
         <div className="mt-0.5 px-1">
           <span className="block text-[10px] font-medium text-muted mb-1.5">
             {t("intentLabel")}
@@ -154,6 +172,7 @@ export function HomeSell() {
             ))}
           </div>
         </div>
+        )}
 
         <button
           onClick={go}
@@ -163,7 +182,9 @@ export function HomeSell() {
           <ArrowRight className="h-4 w-4" />
         </button>
 
-        <p className="px-1 text-center text-[10px] text-muted">{t("hint")}</p>
+        <p className="px-1 text-center text-[10px] text-muted">
+          {canEstimate ? t("hint") : "Free to start · No obligation"}
+        </p>
       </div>
     </div>
   );

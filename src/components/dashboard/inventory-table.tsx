@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatAED, formatKm } from "@/lib/utils";
+import { formatKm } from "@/lib/utils";
+import { useMarket, useMoney } from "@/components/market/market-provider";
 import type { InventoryRow } from "@/lib/data/dashboard";
 import {
   Plus,
@@ -47,6 +48,8 @@ function statusBadge(status: string) {
 
 export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
   const router = useRouter();
+  const market = useMarket();
+  const money = useMoney();
   const [tab, setTab] = useState<(typeof TABS)[number]>("All");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -87,22 +90,27 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        // Show the server's reason (plan limit, needs approval, …) instead of
+        // a bare "Action failed".
+        const j = await res.json().catch(() => null);
+        throw new Error(j?.error || "Action failed");
+      }
       toast.success(label);
       router.refresh();
-    } catch {
-      toast.error("Action failed");
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Action failed");
     } finally {
       setBusy(null);
     }
   };
 
   const changePrice = async (id: string, current: number) => {
-    const input = window.prompt("New price (AED):", String(current));
+    const input = window.prompt(`New price (${market.currency}):`, String(current));
     if (input == null) return;
     const price = Number(input.replace(/[^0-9.]/g, ""));
-    if (!Number.isFinite(price) || price < 1000) {
-      toast.error("Enter a valid price (min AED 1,000)");
+    if (!Number.isFinite(price) || price < market.minListingPrice) {
+      toast.error(`Enter a valid price (min ${money(market.minListingPrice)})`);
       return;
     }
     if (price === current) return;
@@ -126,6 +134,11 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
   };
 
   const remove = async (id: string) => {
+    // Deleting is permanent (and takes the listing's leads with it) — never
+    // on a single stray click.
+    if (!window.confirm("Delete this listing permanently? This can't be undone.")) {
+      return;
+    }
     setBusy(id);
     try {
       const res = await fetch(`/api/listings/${id}`, { method: "DELETE" });
@@ -224,11 +237,11 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
                         {l.title}
                         {l.isFeatured && <Star className="h-3 w-3 text-[#8136B2] fill-[#8136B2]" />}
                       </div>
-                      <div className="text-xs text-muted">DXB-{l.id}</div>
+                      <div className="text-xs text-muted">{market.refPrefix}-{l.id}</div>
                     </div>
                   </Link>
                 </td>
-                <td className="p-4 font-bold text-[#141414]">{formatAED(l.priceAED)}</td>
+                <td className="p-4 font-bold text-[#141414]">{money(l.priceAED)}</td>
                 <td className="p-4 hidden md:table-cell text-xs text-secondary">
                   {l.year} · {formatKm(l.kms)}
                 </td>
@@ -236,7 +249,7 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
                 <td className="p-4 hidden lg:table-cell">
                   <div className="flex items-center gap-1 text-xs">
                     <Eye className="h-3 w-3 text-muted" />
-                    {l.viewCount.toLocaleString()}
+                    {l.viewCount.toLocaleString("en-US")}
                   </div>
                 </td>
                 <td className="p-4 hidden lg:table-cell">

@@ -1,5 +1,6 @@
 "use client";
 
+import { stableDate } from "@/components/ui/local-time";
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { Link } from "@/i18n/routing";
@@ -138,7 +139,7 @@ export function ReviewsSection({ slug }: { slug: string }) {
                     </p>
                   )}
                   <p className="mt-2 text-[10px] text-muted">
-                    {new Date(r.createdAt).toLocaleDateString()}
+                    {stableDate(r.createdAt)}
                   </p>
                 </div>
               ))

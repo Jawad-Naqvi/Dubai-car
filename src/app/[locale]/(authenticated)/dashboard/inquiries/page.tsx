@@ -4,6 +4,8 @@ import { DashboardHeader } from "@/components/dashboard/header";
 import { Button } from "@/components/ui/button";
 import { getExportInquiriesForUser } from "@/lib/data/b2b";
 import { getOrSyncUser } from "@/lib/data/users";
+import { getActiveMarket } from "@/lib/market-active";
+import { MarketUnavailable } from "@/components/dashboard/market-unavailable";
 import { Ship, MapPin, Package, FileText } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,17 @@ export default async function InquiriesPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+
+  const market = await getActiveMarket();
+  if (!market.features.export) {
+    return (
+      <MarketUnavailable
+        title="Export inquiries"
+        feature="export inquiries"
+        marketName={market.shortName}
+      />
+    );
+  }
 
   const user = await getOrSyncUser().catch(() => null);
   const inquiries = user

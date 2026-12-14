@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import type { InvoiceView } from "@/lib/data/payments";
+import { useMarket } from "@/components/market/market-provider";
 
 function csvEscape(value: string | number) {
   const s = String(value);
@@ -12,12 +13,13 @@ function csvEscape(value: string | number) {
 
 /** Client-side CSV export of the billing history table. */
 export function InvoicesExport({ invoices }: { invoices: InvoiceView[] }) {
+  const market = useMarket();
   const exportCsv = () => {
     if (invoices.length === 0) {
       toast.info("No invoices to export yet");
       return;
     }
-    const header = ["Invoice", "Description", "Type", "Date", "Amount (AED)", "Status"];
+    const header = ["Invoice", "Description", "Type", "Date", `Amount (${market.currency})`, "Status"];
     const rows = invoices.map((inv) => [
       inv.id,
       inv.description,
@@ -33,7 +35,7 @@ export function InvoicesExport({ invoices }: { invoices: InvoiceView[] }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `dxb-motors-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${market.brandName.toLowerCase().replace(/\s+/g, "-")}-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();

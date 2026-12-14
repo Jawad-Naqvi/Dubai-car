@@ -36,13 +36,18 @@ const cachedDealers = unstable_cache(
 );
 
 export async function getDealers(): Promise<DealerView[]> {
+  return getDealersForMarket(await getActiveMarketCode());
+}
+
+/** Dealers of one specific market (used where there is no request market,
+ *  e.g. the sitemap). */
+export async function getDealersForMarket(code: string): Promise<DealerView[]> {
   if (!isDbEnabled()) {
     // Mock dealers are all UAE; a non-AE market shows none in demo mode.
-    const code = await getActiveMarketCode();
     if (code !== "AE") return [];
     return mockDealers.map((d) => ({ ...d, tagline: d.tagline }));
   }
-  return cachedDealers(await getActiveMarketCode());
+  return cachedDealers(code);
 }
 
 async function runGetDealers(countryCode: string): Promise<DealerView[]> {

@@ -22,6 +22,8 @@ export const CAR_MODELS: Record<string, string[]> = {
     "MR2", "Previa", "Prius", "Prius C", "Prius V", "RAV4", "Rush", "Sequoia",
     "Sienna", "Solara", "Starlet", "Supra", "Tacoma", "Tundra", "Urban Cruiser",
     "Venza", "Vios", "Yaris", "Yaris Cross",
+    // India-market models
+    "Etios", "Glanza", "Innova Crysta", "Innova Hycross", "Urban Cruiser Hyryder",
   ],
   Nissan: [
     "350Z", "370Z", "Almera", "Altima", "Ariya", "Armada", "Cube", "Frontier",
@@ -29,6 +31,8 @@ export const CAR_MODELS: Record<string, string[]> = {
     "Note", "NV200", "Pathfinder", "Patrol", "Patrol Safari", "Pulsar", "Qashqai",
     "Quest", "Rogue", "Sentra", "Silvia", "Skyline", "Sunny", "Sylphy", "Terra",
     "Tiida", "Titan", "Urvan", "Versa", "X-Trail", "Xterra", "Z",
+    // India-market models
+    "Magnite",
   ],
   "Mercedes-Benz": [
     "190E", "A-Class", "AMG GT", "AMG GT 4-Door", "AMG ONE", "B-Class",
@@ -89,11 +93,15 @@ export const CAR_MODELS: Record<string, string[]> = {
     "Crosstour", "Element", "Fit", "HR-V", "Insight", "Jazz", "Legend",
     "NSX", "Odyssey", "Passport", "Pilot", "Prelude", "Ridgeline", "S2000",
     "ZR-V",
+    // India-market models
+    "Amaze", "Elevate", "WR-V",
   ],
   Hyundai: [
     "Accent", "Azera", "Bayon", "Creta", "Elantra", "Genesis", "Getz", "H-1",
     "i10", "i20", "i30", "i40", "Ioniq", "Ioniq 5", "Ioniq 6", "Kona", "Palisade",
     "Santa Fe", "Sonata", "Staria", "Tucson", "Veloster", "Venue", "Veracruz",
+    // India-market models
+    "Alcazar", "Aura", "Exter", "Grand i10", "Grand i10 Nios", "Santro", "Verna", "Xcent",
   ],
   Mitsubishi: [
     "3000GT", "ASX", "Attrage", "Colt", "Eclipse", "Eclipse Cross", "Galant",
@@ -133,6 +141,8 @@ export const CAR_MODELS: Record<string, string[]> = {
     "Golf GTI", "Golf R", "ID.3", "ID.4", "ID.5", "ID.6", "ID.Buzz", "Jetta",
     "Passat", "Polo", "Scirocco", "Sharan", "T-Cross", "T-Roc", "Teramont",
     "Tiguan", "Touareg", "Touran", "Transporter", "Up",
+    // India-market models
+    "Ameo", "Taigun", "Vento", "Virtus",
   ],
   Volvo: [
     "C30", "C40", "C70", "EX30", "EX90", "S40", "S60", "S80", "S90", "V40",
@@ -181,6 +191,8 @@ export const CAR_MODELS: Record<string, string[]> = {
   Renault: [
     "Captur", "Clio", "Duster", "Fluence", "Kadjar", "Koleos", "Laguna",
     "Megane", "Safrane", "Symbol", "Talisman", "Zoe",
+    // India-market models
+    "Kiger", "Kwid", "Triber",
   ],
   Peugeot: [
     "108", "206", "207", "208", "301", "308", "3008", "406", "407", "508",
@@ -199,6 +211,8 @@ export const CAR_MODELS: Record<string, string[]> = {
   MG: [
     "3", "4", "5", "6", "GT", "HS", "Marvel R", "MG5 EV", "RX5", "RX8", "ZS",
     "ZS EV",
+    // India-market models
+    "Astor", "Comet EV", "Hector", "Hector Plus", "Gloster",
   ],
   RAM: ["1500", "2500", "3500", "ProMaster", "Rampage", "TRX"],
   Fiat: ["124 Spider", "500", "500L", "500X", "Doblo", "Panda", "Punto", "Tipo"],
@@ -216,6 +230,27 @@ export const CAR_MODELS: Record<string, string[]> = {
     "540C", "570S", "600LT", "620R", "650S", "675LT", "720S", "750S", "765LT",
     "Artura", "F1", "GT", "P1", "Senna", "Speedtail",
   ],
+  // ---- India-market makes -------------------------------------------------
+  "Maruti Suzuki": [
+    "Alto", "Alto K10", "Baleno", "Brezza", "Celerio", "Ciaz", "Dzire", "Eeco",
+    "Ertiga", "Fronx", "Grand Vitara", "Ignis", "Invicto", "Jimny", "Omni",
+    "Ritz", "S-Cross", "S-Presso", "Swift", "Swift Dzire", "Vitara Brezza",
+    "Wagon R", "XL6", "Zen",
+  ],
+  Tata: [
+    "Altroz", "Curvv", "Harrier", "Hexa", "Indica", "Indigo", "Nano", "Nexon",
+    "Nexon EV", "Punch", "Punch EV", "Safari", "Sumo", "Tiago", "Tiago EV",
+    "Tigor", "Tigor EV", "Zest",
+  ],
+  Mahindra: [
+    "Bolero", "Bolero Neo", "KUV100", "Marazzo", "Scorpio", "Scorpio Classic",
+    "Scorpio-N", "Thar", "Thar Roxx", "TUV300", "XUV300", "XUV 3XO", "XUV400",
+    "XUV500", "XUV700", "Xylo",
+  ],
+  Skoda: [
+    "Fabia", "Karoq", "Kodiaq", "Kushaq", "Kylaq", "Octavia", "Rapid", "Slavia",
+    "Superb", "Yeti",
+  ],
 };
 
 /** Common alternative spellings mapped to the canonical catalog key. */
@@ -229,6 +264,10 @@ const MAKE_ALIASES: Record<string, string> = {
   rolls: "Rolls-Royce",
   "rolls royce": "Rolls-Royce",
   chevy: "Chevrolet",
+  maruti: "Maruti Suzuki",
+  "maruti suzuki": "Maruti Suzuki",
+  "tata motors": "Tata",
+  "mahindra & mahindra": "Mahindra",
   "alfa romeo": "Alfa Romeo",
   "aston martin": "Aston Martin",
 };

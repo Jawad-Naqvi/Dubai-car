@@ -31,8 +31,9 @@ export default async function ContactPage({
               Talk to <span className="font-extrabold">our team</span>.
             </h1>
             <p className="mt-6 text-sm text-secondary max-w-xl">
-              Whether you run a yard, want to import in bulk, or need help
-              listing your car — we get back within one business day.
+              {isUAE
+                ? "Whether you run a yard, want to import in bulk, or need help listing your car — we get back within one business day."
+                : "Whether you run a dealership, want to buy, or need help listing your car — we get back within one business day."}
             </p>
 
             <div className="mt-10 space-y-4">

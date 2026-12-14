@@ -5,6 +5,8 @@ import { getMyFreightRequests } from "@/lib/data/freight";
 import { getDestinationCountries } from "@/lib/data/countries";
 import { getOrdersForBuyer } from "@/lib/data/orders";
 import { getOrSyncUser } from "@/lib/data/users";
+import { getActiveMarket } from "@/lib/market-active";
+import { MarketUnavailable } from "@/components/dashboard/market-unavailable";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,16 @@ export default async function ShippingPage({
   searchParams: Promise<{ order?: string }>;
 }) {
   const { order } = await searchParams;
+  const market = await getActiveMarket();
+  if (!market.features.export) {
+    return (
+      <MarketUnavailable
+        title="Shipping"
+        feature="shipping quotes"
+        marketName={market.shortName}
+      />
+    );
+  }
   const user = await getOrSyncUser().catch(() => null);
   const [requests, destinations, orders] = await Promise.all([
     getMyFreightRequests(),

@@ -8,7 +8,8 @@ import {
   type TimeRange,
   type StageCount,
 } from "@/lib/data/dashboard";
-import { formatAED } from "@/lib/utils";
+import { formatMoney, type Market } from "@/lib/market";
+import { getActiveMarket } from "@/lib/market-active";
 import { Eye, MessageCircle, Layers, Package, Clock } from "lucide-react";
 
 function TimeRangeCard({
@@ -90,12 +91,14 @@ function StageBoard({
   subtitle,
   stages,
   href,
+  market,
   accent = "#8136B2",
 }: {
   title: string;
   subtitle?: string;
   stages: StageCount[];
   href?: string;
+  market: Market;
   accent?: string;
 }) {
   const total = stages.reduce((s, x) => s + x.count, 0);
@@ -130,7 +133,7 @@ function StageBoard({
                 <span className="flex items-baseline gap-2 flex-shrink-0">
                   {s.valueAED ? (
                     <span className="text-[10px] text-muted">
-                      {formatAED(s.valueAED)}
+                      {formatMoney(s.valueAED, market)}
                     </span>
                   ) : null}
                   <span className="text-[#141414] font-bold">{s.count}</span>
@@ -154,7 +157,10 @@ function StageBoard({
 }
 
 export default async function AnalyticsPage() {
-  const a = await getDealerAnalytics();
+  const [a, market] = await Promise.all([
+    getDealerAnalytics(),
+    getActiveMarket(),
+  ]);
   const maxViews = Math.max(1, ...a.topListings.map((l) => l.views));
   const p = a.pipeline;
 
@@ -169,22 +175,22 @@ export default async function AnalyticsPage() {
   const commercial = [
     {
       label: "Quoted value",
-      value: formatAED(p.totals.quotedValueAED),
+      value: formatMoney(p.totals.quotedValueAED, market),
       hint: "Total priced to buyers",
     },
     {
       label: "Accepted value",
-      value: formatAED(p.totals.acceptedValueAED),
+      value: formatMoney(p.totals.acceptedValueAED, market),
       hint: "Quotes buyers said yes to",
     },
     {
       label: "Open order value",
-      value: formatAED(p.totals.openOrderValueAED),
+      value: formatMoney(p.totals.openOrderValueAED, market),
       hint: "In the pipeline now",
     },
     {
       label: "Completed",
-      value: formatAED(p.totals.completedValueAED),
+      value: formatMoney(p.totals.completedValueAED, market),
       hint: "Delivered and closed",
     },
   ];
@@ -216,6 +222,7 @@ export default async function AnalyticsPage() {
             title="Listings"
             subtitle="Inventory by state"
             stages={p.listings}
+            market={market}
             href="/dashboard/inventory"
             accent="#370B55"
           />
@@ -223,6 +230,7 @@ export default async function AnalyticsPage() {
             title="Enquiries"
             subtitle="Individual buyers"
             stages={p.enquiries}
+            market={market}
             href="/dashboard/leads"
             accent="#1B4FA0"
           />
@@ -230,12 +238,14 @@ export default async function AnalyticsPage() {
             title="Quote requests"
             subtitle="Bulk / business buyers"
             stages={p.quotes}
+            market={market}
             href="/dashboard/quotes"
           />
           <StageBoard
             title="Orders"
             subtitle="Reservations + accepted quotes"
             stages={p.orders}
+            market={market}
             href="/dashboard/orders"
             accent="#137A43"
           />
@@ -344,7 +354,7 @@ export default async function AnalyticsPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <DistributionCard title="Views by emirate" items={a.byEmirate} />
+          <DistributionCard title={`Views by ${market.regionLabel.toLowerCase()}`} items={a.byEmirate} />
           <DistributionCard title="Leads by type" items={a.byLeadType} />
           <DistributionCard title="Views by body type" items={a.byBodyType} />
         </div>

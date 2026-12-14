@@ -5,6 +5,7 @@ import { Link } from "@/i18n/routing";
 import { toast } from "sonner";
 import { Bell, Plus, Trash2, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMoney } from "@/components/market/market-provider";
 
 type Frequency = "instant" | "daily" | "weekly";
 
@@ -24,19 +25,23 @@ const FREQUENCY_LABELS: Record<Frequency, string> = {
 };
 
 /** Human summary of a stored query for the alert card. */
-function describe(query: Record<string, string>): string {
+function describe(
+  query: Record<string, string>,
+  money: (value: number) => string,
+): string {
   const parts: string[] = [];
   if (query.q) parts.push(`“${query.q}”`);
   if (query.make) parts.push(query.make);
   if (query.model) parts.push(query.model);
   if (query.bodyType) parts.push(query.bodyType);
   if (query.emirate) parts.push(query.emirate);
-  if (query.priceMax) parts.push(`≤ AED ${Number(query.priceMax).toLocaleString()}`);
+  if (query.priceMax) parts.push(`≤ ${money(Number(query.priceMax))}`);
   if (query.yearMin) parts.push(`${query.yearMin}+`);
   return parts.join(" · ") || "All cars";
 }
 
 export function AlertsManager() {
+  const money = useMoney();
   const [alerts, setAlerts] = useState<SavedSearch[] | null>(null);
   const [name, setName] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -185,7 +190,7 @@ export function AlertsManager() {
                     <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold bg-[#F4F4F6] text-secondary">
                       {FREQUENCY_LABELS[a.frequency]}
                     </span>
-                    <span className="truncate">{describe(a.query)}</span>
+                    <span className="truncate">{describe(a.query, money)}</span>
                   </div>
                 </div>
                 <Link

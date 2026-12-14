@@ -5,7 +5,6 @@ import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { useTranslations, useLocale } from "next-intl";
 import { Menu, X, Globe, Heart, GitCompare } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { brand } from "@/lib/brand";
 import { SignedIn, SignedOut, useUser } from "@clerk/nextjs";
 import { AccountMenu } from "./account-menu";
 import { NavSearch } from "./nav-search";
@@ -47,7 +46,7 @@ function CountIcon({
   );
 }
 
-const navItems = [
+const allNavItems = [
   { key: "buy", href: "/buy" },
   { key: "newCars", href: "/new-cars" },
   { key: "sell", href: "/sell" },
@@ -71,6 +70,16 @@ export function Nav() {
   const { user } = useUser();
   const role = (user?.publicMetadata?.role as string | undefined) ?? "buyer";
   const isSeller = role === "dealer" || role === "admin" || role === "b2b_importer";
+
+  // Hide product areas that don't exist in this market (export/freight is
+  // UAE-only; instant valuation needs a per-market price model).
+  const navItems = allNavItems.filter(
+    (item) =>
+      (item.key !== "export" || market.features.export) &&
+      (item.key !== "valuation" || market.features.valuation),
+  );
+  // Only offer a language toggle where the market has more than one language.
+  const multiLocale = market.locales.length > 1;
 
   const switchLocale = () => {
     router.replace(pathname, { locale: locale === "en" ? "ar" : "en" });
@@ -107,14 +116,16 @@ export function Nav() {
         <div className="flex items-center gap-1.5">
           <NavSearch />
 
-          <button
-            onClick={switchLocale}
-            suppressHydrationWarning
-            className="hidden md:inline-flex items-center gap-1 text-xs font-medium text-secondary hover:text-[#141414] px-2 py-1.5 rounded-full transition-colors"
-          >
-            <Globe className="h-3 w-3" />
-            {locale === "en" ? "AR" : "EN"}
-          </button>
+          {multiLocale && (
+            <button
+              onClick={switchLocale}
+              suppressHydrationWarning
+              className="hidden md:inline-flex items-center gap-1 text-xs font-medium text-secondary hover:text-[#141414] px-2 py-1.5 rounded-full transition-colors"
+            >
+              <Globe className="h-3 w-3" />
+              {locale === "en" ? "AR" : "EN"}
+            </button>
+          )}
 
           <MarketSwitcher className="hidden md:block" />
 
@@ -210,16 +221,18 @@ export function Nav() {
                 </>
               )}
             </SignedIn>
-            <button
-              onClick={() => {
-                switchLocale();
-                setOpen(false);
-              }}
-              className="mt-2 inline-flex items-center gap-2 px-2 py-2 text-sm font-medium text-secondary hover:text-[#141414]"
-            >
-              <Globe className="h-3.5 w-3.5" />
-              {locale === "en" ? "العربية" : "English"}
-            </button>
+            {multiLocale && (
+              <button
+                onClick={() => {
+                  switchLocale();
+                  setOpen(false);
+                }}
+                className="mt-2 inline-flex items-center gap-2 px-2 py-2 text-sm font-medium text-secondary hover:text-[#141414]"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                {locale === "en" ? "العربية" : "English"}
+              </button>
+            )}
 
             {/* Country switcher (mobile) */}
             <div className="mt-2 border-t border-[#E5E5EA] pt-3">

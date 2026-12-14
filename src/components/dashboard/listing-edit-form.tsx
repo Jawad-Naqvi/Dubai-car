@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import { useRouter } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { ImageUploader } from "@/components/sell/image-uploader";
-import { formatAED } from "@/lib/utils";
+import { useMarket, useMoney } from "@/components/market/market-provider";
+import { getRegions } from "@/lib/regions";
+import { DEFAULT_MARKET } from "@/lib/market";
 import {
   popularMakes,
   bodyTypes,
@@ -13,7 +15,6 @@ import {
   transmissions,
   regionalSpecs,
   conditions,
-  emirates,
   exteriorColors,
   interiorColors,
 } from "@/lib/brand";
@@ -47,6 +48,12 @@ const labelCls = "text-[11px] uppercase tracking-wider text-muted mb-1.5 block";
  */
 export function ListingEditForm({ listing }: { listing: EditableListing }) {
   const router = useRouter();
+  const market = useMarket();
+  const money = useMoney();
+  const regions = getRegions(market.code);
+  // Regional spec (GCC / American / …) is an import-market concept that only
+  // applies to the default (UAE) market — hidden elsewhere, never defaulted.
+  const showRegionalSpec = market.code === DEFAULT_MARKET;
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [form, setForm] = useState({
@@ -59,7 +66,7 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
     bodyType: listing.bodyType || "SUV",
     fuel: listing.fuel || "Petrol",
     transmission: listing.transmission || "Automatic",
-    regionalSpec: listing.regionalSpec || "GCC",
+    regionalSpec: listing.regionalSpec,
     condition: listing.condition || "Used",
     colorExterior: listing.colorExterior,
     colorInterior: listing.colorInterior,
@@ -77,6 +84,26 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
 
   const priceChanged = form.priceAED !== listing.priceAED;
 
+  // What is sent to the API. The UAE keeps its historical "GCC" default; other
+  // markets send no regional spec at all (the stored value is left untouched).
+  const payload = () => ({
+    ...form,
+    regionalSpec: showRegionalSpec ? form.regionalSpec || "GCC" : undefined,
+    cylinders: form.cylinders ? Number(form.cylinders) : undefined,
+  });
+
+  // Makes offered: this market's popular makes first (outside the UAE), then
+  // the shared list, always including the car's current make.
+  const makeOptions = Array.from(
+    new Set(
+      [
+        ...(market.code === DEFAULT_MARKET ? [] : market.popularMakes),
+        ...popularMakes,
+        form.make,
+      ].filter(Boolean),
+    ),
+  );
+
   const save = async () => {
     if (!form.make || !form.model || !form.year) {
       toast.error("Make, model and year are required.");
@@ -92,10 +119,7 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
       const res = await fetch(`/api/listings/${listing.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          cylinders: form.cylinders ? Number(form.cylinders) : undefined,
-        }),
+        body: JSON.stringify(payload()),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Could not save changes.");
@@ -118,7 +142,7 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
   /**
    * Publish a draft. Saves the latest edits first so nothing typed on this
    * screen is lost, then runs the server-side publish (which enforces the
-   * Emirates-ID gate that drafts are exempt from).
+   * identity-document gate that drafts are exempt from).
    */
   const publish = async () => {
     if (!(form.priceAED > 0)) {
@@ -130,10 +154,7 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
       const saveRes = await fetch(`/api/listings/${listing.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          cylinders: form.cylinders ? Number(form.cylinders) : undefined,
-        }),
+        body: JSON.stringify(payload()),
       });
       if (!saveRes.ok) {
         const d = await saveRes.json().catch(() => ({}));
@@ -180,7 +201,7 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
                   setForm((f) => ({ ...f, make: e.target.value, model: "" }))
                 }
               >
-                {popularMakes.map((m) => (
+                {makeOptions.map((m) => (
                   <option key={m}>{m}</option>
                 ))}
               </select>
@@ -285,18 +306,20 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
                 ))}
               </select>
             </div>
-            <div>
-              <label className={labelCls}>Regional spec</label>
-              <select
-                className={field}
-                value={form.regionalSpec}
-                onChange={(e) => set("regionalSpec", e.target.value)}
-              >
-                {regionalSpecs.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </div>
+            {showRegionalSpec && (
+              <div>
+                <label className={labelCls}>Regional spec</label>
+                <select
+                  className={field}
+                  value={form.regionalSpec || "GCC"}
+                  onChange={(e) => set("regionalSpec", e.target.value)}
+                >
+                  {regionalSpecs.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className={labelCls}>Condition</label>
               <select
@@ -317,18 +340,18 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
           <h2 className="text-sm font-bold mb-4">Pricing &amp; details</h2>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className={labelCls}>Asking price (AED) *</label>
+              <label className={labelCls}>Asking price ({market.currency}) *</label>
               <input
                 type="number"
                 className={field}
                 value={form.priceAED || ""}
                 onChange={(e) => set("priceAED", Number(e.target.value))}
                 placeholder="0"
-                min={1000}
+                min={market.minListingPrice}
               />
               {priceChanged && (
                 <p className="mt-1 text-[11px] text-muted">
-                  Was {formatAED(listing.priceAED)}
+                  Was {money(listing.priceAED)}
                   {form.priceAED < listing.priceAED
                     ? " — buyers will see a price-drop badge."
                     : "."}
@@ -336,14 +359,21 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
               )}
             </div>
             <div>
-              <label className={labelCls}>Emirate</label>
+              <label className={labelCls}>{market.regionLabel}</label>
               <select
                 className={field}
                 value={form.emirate}
                 onChange={(e) => set("emirate", e.target.value)}
               >
-                {emirates.map((e) => (
-                  <option key={e.id}>{e.en}</option>
+                {/* Keep a stored value that isn't in this market's list
+                    selectable instead of silently showing the first option. */}
+                {!regions.some((r) => r.en === form.emirate) && (
+                  <option value={form.emirate}>
+                    {form.emirate || `Select ${market.regionLabel.toLowerCase()}`}
+                  </option>
+                )}
+                {regions.map((r) => (
+                  <option key={r.id}>{r.en}</option>
                 ))}
               </select>
             </div>
@@ -435,17 +465,19 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
               })}
             </div>
           </div>
-          <label className="mt-4 flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.isExportReady}
-              onChange={(e) => set("isExportReady", e.target.checked)}
-              className="h-4 w-4 rounded-sm accent-[#141414]"
-            />
-            <span className="text-xs text-secondary">
-              This car is export-ready (RTA deregistration possible)
-            </span>
-          </label>
+          {market.features.export && (
+            <label className="mt-4 flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isExportReady}
+                onChange={(e) => set("isExportReady", e.target.checked)}
+                className="h-4 w-4 rounded-sm accent-[#141414]"
+              />
+              <span className="text-xs text-secondary">
+                This car is export-ready (RTA deregistration possible)
+              </span>
+            </label>
+          )}
         </section>
 
         {/* Photos */}

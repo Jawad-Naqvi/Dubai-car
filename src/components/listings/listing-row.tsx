@@ -68,7 +68,7 @@ export function ListingRow({
         </Link>
         {!listing.isNew && (
           <div className="mt-0.5 text-[11px] text-[#63666A]">
-            {listing.kms.toLocaleString()} km
+            {listing.kms.toLocaleString(market.numberLocale)} km
           </div>
         )}
 
@@ -101,7 +101,9 @@ export function ListingRow({
               <BadgeCheck className="h-2 w-2 mr-0.5" /> Inspected
             </Badge>
           )}
-          {listing.isExportReady && <Badge tone="export">Export</Badge>}
+          {market.features.export && listing.isExportReady && (
+            <Badge tone="export">Export</Badge>
+          )}
         </div>
 
         <div className="mt-auto pt-3 flex items-end justify-between gap-3">

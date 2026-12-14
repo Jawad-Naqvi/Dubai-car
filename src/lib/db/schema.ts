@@ -117,6 +117,13 @@ export const users = pgTable(
     role: roleEnum("role").notNull().default("buyer"),
     preferredLocale: varchar("preferred_locale", { length: 8 }).default("en"),
     /**
+     * The ONE market this account belongs to ("AE" / "IN"). Mirrors Clerk's
+     * `publicMetadata.market` (the authority at request time) so the database
+     * can scope user lists and reports by market. Null only for rows created
+     * before market isolation that have not signed in since.
+     */
+    homeMarket: varchar("home_market", { length: 2 }),
+    /**
      * Emirates ID identity verification — required for EVERY account (both
      * "individual" and "dealer" signups) before they can sell. The number is
      * globally unique so one Emirates ID maps to exactly one account (blocks
@@ -351,6 +358,10 @@ export type MediaAsset = typeof mediaAssets.$inferSelect;
 /* === Leads === */
 export const leads = pgTable("leads", {
   id: uuid("id").defaultRandom().primaryKey(),
+  /** Market this record belongs to. Stamped at write time from the listing /
+   *  dealer it concerns — never from a column default alone. Scopes every
+   *  per-user view so the UAE and India storefronts stay isolated. */
+  countryCode: varchar("country_code", { length: 2 }).notNull().default("AE"),
   listingId: uuid("listing_id").references(() => listings.id, {
     onDelete: "cascade",
   }),
@@ -567,6 +578,10 @@ export const quotes = pgTable(
   "quotes",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    /** Market this record belongs to. Stamped at write time from the listing /
+     *  dealer it concerns — never from a column default alone. Scopes every
+     *  per-user view so the UAE and India storefronts stay isolated. */
+    countryCode: varchar("country_code", { length: 2 }).notNull().default("AE"),
     /** Human-facing reference shown in dashboards and notifications (QT-XXXXXX). */
     reference: varchar("reference", { length: 24 }).notNull().unique(),
     listingId: uuid("listing_id").references(() => listings.id, {
@@ -628,6 +643,10 @@ export const orders = pgTable(
   "orders",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    /** Market this record belongs to. Stamped at write time from the listing /
+     *  dealer it concerns — never from a column default alone. Scopes every
+     *  per-user view so the UAE and India storefronts stay isolated. */
+    countryCode: varchar("country_code", { length: 2 }).notNull().default("AE"),
     reference: varchar("reference", { length: 24 }).notNull().unique(),
     /** Set when the order came from an accepted quote (B2B path). */
     quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "set null" }),
@@ -671,6 +690,10 @@ export const notifications = pgTable(
   "notifications",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    /** Market this record belongs to. Stamped at write time from the listing /
+     *  dealer it concerns — never from a column default alone. Scopes every
+     *  per-user view so the UAE and India storefronts stay isolated. */
+    countryCode: varchar("country_code", { length: 2 }).notNull().default("AE"),
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -1138,6 +1161,10 @@ export const conversations = pgTable(
   "conversations",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    /** Market this record belongs to. Stamped at write time from the listing /
+     *  dealer it concerns — never from a column default alone. Scopes every
+     *  per-user view so the UAE and India storefronts stay isolated. */
+    countryCode: varchar("country_code", { length: 2 }).notNull().default("AE"),
     kind: conversationKindEnum("kind").notNull(),
     /** The record this thread hangs off (listing / quote / order / shipment). */
     subjectId: uuid("subject_id"),

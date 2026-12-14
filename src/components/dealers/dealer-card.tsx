@@ -49,7 +49,7 @@ export function DealerCard({
             </span>
             <StarRating value={dealer.rating} size="h-3 w-3" />
             <span className="text-[#63666A]">
-              ({dealer.reviewCount.toLocaleString()})
+              ({dealer.reviewCount.toLocaleString("en-US")})
             </span>
           </div>
         </div>
@@ -68,7 +68,7 @@ export function DealerCard({
         </span>
         <span className="inline-flex items-center gap-1">
           <CarIcon className="h-3 w-3" />
-          {dealer.listingCount.toLocaleString()} car
+          {dealer.listingCount.toLocaleString("en-US")} car
           {dealer.listingCount === 1 ? "" : "s"} in stock
         </span>
       </div>

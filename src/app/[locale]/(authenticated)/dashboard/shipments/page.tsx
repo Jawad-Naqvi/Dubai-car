@@ -2,6 +2,8 @@ import { DashboardHeader } from "@/components/dashboard/header";
 import { getMyShipments } from "@/lib/data/freight";
 import { SHIPMENT_STATUS_LABEL } from "@/lib/freight/milestones";
 import { Link } from "@/i18n/routing";
+import { getActiveMarket } from "@/lib/market-active";
+import { MarketUnavailable } from "@/components/dashboard/market-unavailable";
 import { Ship, ArrowRight, Package } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +14,16 @@ export const dynamic = "force-dynamic";
  * forwarder the jobs they won. Nobody sees a shipment they aren't part of.
  */
 export default async function ShipmentsPage() {
+  const market = await getActiveMarket();
+  if (!market.features.export) {
+    return (
+      <MarketUnavailable
+        title="Shipments"
+        feature="shipments"
+        marketName={market.shortName}
+      />
+    );
+  }
   const shipments = await getMyShipments();
 
   return (

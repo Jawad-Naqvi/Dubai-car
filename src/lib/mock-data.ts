@@ -27,6 +27,10 @@ export interface MockListing {
   emirate: string;
   /** Market the car belongs to (drives its currency). Defaults to UAE. */
   countryCode?: string;
+  /** Raw lifecycle status from the database (draft / pending_review / active /
+   *  reserved / sold / archived / rejected). Absent on mock listings, which
+   *  are always public. Use `isPublicListing` to decide visibility. */
+  lifecycle?: string;
   dealer: {
     id: string;
     slug: string;

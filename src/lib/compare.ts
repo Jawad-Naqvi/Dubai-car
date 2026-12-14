@@ -2,16 +2,41 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { DEFAULT_MARKET, MARKET_COOKIE, isMarketCode } from "@/lib/market";
 import { toast } from "sonner";
 
-const KEY = "dxb:compare";
+const BASE_KEY = "dxb:compare";
+
+/**
+ * Signed-out picks are kept PER MARKET so a car picked in one market never
+ * shows up (priced in the wrong currency) in another. The default market keeps
+ * the original un-suffixed key, so existing UAE users keep their data; every
+ * other market gets `dxb:compare:<code>`. The market is read from the cookie at
+ * call time, so a market switch (which is a full navigation) is always honoured.
+ */
+function storageKey(): string {
+  let code: string = DEFAULT_MARKET;
+  if (typeof document !== "undefined") {
+    const m = document.cookie.match(
+      new RegExp(`(?:^|; )${MARKET_COOKIE}=([^;]*)`),
+    );
+    let v: string | null = null;
+    try {
+      v = m ? decodeURIComponent(m[1]) : null;
+    } catch {
+      v = null;
+    }
+    if (isMarketCode(v)) code = v;
+  }
+  return code === DEFAULT_MARKET ? BASE_KEY : `${BASE_KEY}:${code}`;
+}
 const EVENT = "dxb:compare-changed";
 export const MAX_COMPARE = 3;
 
 function read(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(storageKey());
     return raw ? (JSON.parse(raw) as string[]) : [];
   } catch {
     return [];
@@ -19,7 +44,11 @@ function read(): string[] {
 }
 
 function writeLocal(ids: string[]) {
-  localStorage.setItem(KEY, JSON.stringify(ids));
+  try {
+    localStorage.setItem(storageKey(), JSON.stringify(ids));
+  } catch {
+    // Storage unavailable (private mode / quota) — keep the in-memory state.
+  }
 }
 
 /** Broadcast so every compare button / tray instance stays in sync. */
@@ -66,6 +95,9 @@ export function useCompare() {
     }
 
     const sync = (e: Event) => {
+      // Cross-tab `storage` events fire for every key (incl. another market's
+      // list) — only react to the active market's key (null = storage cleared).
+      if (e instanceof StorageEvent && e.key !== null && e.key !== storageKey()) return;
       const detail = (e as CustomEvent).detail as { ids?: string[] } | undefined;
       if (detail?.ids) setIds(detail.ids);
       else if (!isSignedIn) setIds(read());

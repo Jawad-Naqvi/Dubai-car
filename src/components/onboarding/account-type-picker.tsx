@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
 import { User, Building2, Loader2, ArrowRight, Ship } from "lucide-react";
+import { useMarket } from "@/components/market/market-provider";
 
 /**
  * Step one of onboarding, shown AFTER sign-up rather than before it.
@@ -15,6 +16,7 @@ import { User, Building2, Loader2, ArrowRight, Ship } from "lucide-react";
  */
 export function AccountTypePicker({ locale }: { locale: string }) {
   const router = useRouter();
+  const market = useMarket();
   const [choice, setChoice] = useState<"buyer" | "dealer" | null>(null);
   const [businessName, setBusinessName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,6 +34,8 @@ export function AccountTypePicker({ locale }: { locale: string }) {
         body: JSON.stringify({
           type,
           organizationName: type === "dealer" ? businessName.trim() : undefined,
+          // The market the account is being created in (validated server-side).
+          countryCode: market.code,
         }),
       });
       const data = await res.json();
@@ -108,7 +112,7 @@ export function AccountTypePicker({ locale }: { locale: string }) {
                 autoFocus
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
-                placeholder="e.g. Al Futtaim Motors"
+                placeholder={market.code === "AE" ? "e.g. Al Futtaim Motors" : "e.g. City Motors"}
                 className="mt-1 w-full h-10 rounded-lg border border-[#E5E5EA] px-3 text-sm outline-none focus:border-[#8136B2]"
               />
               <span className="mt-1 block text-[11px] text-muted">
@@ -136,6 +140,7 @@ export function AccountTypePicker({ locale }: { locale: string }) {
 
       {/* Forwarders are invitation-only; this points them at the front door
           rather than pretending there is a self-serve path. */}
+      {market.features.export && (
       <div className="mt-1 flex items-start gap-3 rounded-xl bg-[#F4F4F6] px-4 py-3">
         <Ship className="h-4 w-4 text-[#63666A] flex-shrink-0 mt-0.5" />
         <p className="text-[11px] text-secondary leading-relaxed">
@@ -149,6 +154,7 @@ export function AccountTypePicker({ locale }: { locale: string }) {
           — we review each application and send an onboarding link.
         </p>
       </div>
+      )}
     </div>
   );
 }

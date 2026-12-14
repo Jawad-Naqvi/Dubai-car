@@ -1,4 +1,5 @@
 import "server-only";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
@@ -37,7 +38,12 @@ export async function getMyNotifications(
   const rows = await db
     .select()
     .from(notifications)
-    .where(eq(notifications.userId, user.id))
+    .where(
+      and(
+        eq(notifications.userId, user.id),
+        eq(notifications.countryCode, await getActiveMarketCode()),
+      ),
+    )
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
 
@@ -62,7 +68,11 @@ export async function getMyUnreadNotificationCount(): Promise<number> {
     .select({ n: sql<number>`count(*)::int` })
     .from(notifications)
     .where(
-      and(eq(notifications.userId, user.id), isNull(notifications.readAt)),
+      and(
+        eq(notifications.userId, user.id),
+        isNull(notifications.readAt),
+        eq(notifications.countryCode, await getActiveMarketCode()),
+      ),
     );
   return row?.n ?? 0;
 }

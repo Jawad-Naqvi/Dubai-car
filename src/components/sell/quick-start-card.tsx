@@ -5,9 +5,16 @@ import { useRouter } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { popularMakes } from "@/lib/brand";
+import { useMarket } from "@/components/market/market-provider";
 
 export function QuickStartCard() {
   const router = useRouter();
+  const market = useMarket();
+  const isUAE = market.code === "AE";
+  // UAE keeps the curated list verbatim; other markets lead with their own.
+  const makes: readonly string[] = isUAE
+    ? popularMakes
+    : Array.from(new Set([...market.popularMakes, ...popularMakes]));
   const [make, setMake] = useState("");
   const [model, setModel] = useState("");
   const [year, setYear] = useState("");
@@ -34,7 +41,7 @@ export function QuickStartCard() {
             className="w-full h-11 rounded-xl bg-white border border-[#E5E5EA] px-3 text-sm text-[#141414] focus:outline-none focus:border-[#141414]/40 focus:ring-2 focus:ring-[#141414]/10"
           >
             <option value="">Select make</option>
-            {popularMakes.map((m) => (
+            {makes.map((m) => (
               <option key={m} value={m}>
                 {m}
               </option>
@@ -43,7 +50,7 @@ export function QuickStartCard() {
           <input
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            placeholder="Model (e.g. Land Cruiser)"
+            placeholder={isUAE ? "Model (e.g. Land Cruiser)" : "Model (e.g. Swift)"}
             className="w-full h-11 rounded-xl bg-white border border-[#E5E5EA] px-3 text-sm text-[#141414] placeholder:text-muted focus:outline-none focus:border-[#141414]/40 focus:ring-2 focus:ring-[#141414]/10"
           />
           <div className="grid grid-cols-2 gap-3">

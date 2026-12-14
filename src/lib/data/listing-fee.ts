@@ -32,8 +32,23 @@ export function listingFeePercent(): number {
   return Number.isFinite(v) && v > 0 ? v : 0.95;
 }
 
-/** Fee in AED = max(min flat, percent of price), rounded up to the dirham. */
-export function computeListingFee(priceAED: number): number {
-  const pct = Math.ceil((priceAED * listingFeePercent()) / 100);
-  return Math.max(listingFeeMinAED(), pct);
+/**
+ * Flat minimum for a market, in that market's own currency.
+ *   UAE   LISTING_FEE_MIN_AED (default 100)
+ *   India LISTING_FEE_MIN_INR (default 999 — placeholder, TODO(client))
+ * It is NOT an FX conversion: each market sets its own number.
+ */
+export function listingFeeMin(countryCode: string = "AE"): number {
+  if (countryCode === "IN") {
+    const v = Number(process.env.LISTING_FEE_MIN_INR);
+    return Number.isFinite(v) && v > 0 ? v : 999;
+  }
+  return listingFeeMinAED();
+}
+
+/** Fee = max(market's flat minimum, percent of price), in the listing's own
+ *  market currency, rounded up to the whole unit. */
+export function computeListingFee(price: number, countryCode: string = "AE"): number {
+  const pct = Math.ceil((price * listingFeePercent()) / 100);
+  return Math.max(listingFeeMin(countryCode), pct);
 }

@@ -5,6 +5,8 @@ import { LaneManager } from "@/components/freight/lane-manager";
 import { getForwarderBidBoard, getForwarderLanes } from "@/lib/data/freight";
 import { getMyOrgOfType } from "@/lib/data/orgs";
 import { getDestinationCountries, getOriginCountries } from "@/lib/data/countries";
+import { getActiveMarket } from "@/lib/market-active";
+import { MarketUnavailable } from "@/components/dashboard/market-unavailable";
 import { ShieldCheck, Clock } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,16 @@ export default async function FreightPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
+  const market = await getActiveMarket();
+  if (!market.features.export) {
+    return (
+      <MarketUnavailable
+        title="Freight"
+        feature="freight partner tools"
+        marketName={market.shortName}
+      />
+    );
+  }
   const org = await getMyOrgOfType("forwarder");
   if (!org) redirect(`/${locale}/dashboard`);
 

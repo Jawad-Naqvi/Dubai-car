@@ -4,6 +4,8 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { DocRequestButton } from "@/components/dashboard/doc-request-button";
 import { getExportInquiriesForUser } from "@/lib/data/b2b";
 import { getOrSyncUser } from "@/lib/data/users";
+import { getActiveMarket } from "@/lib/market-active";
+import { MarketUnavailable } from "@/components/dashboard/market-unavailable";
 import { FileText, ScrollText, Stamp, Info } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +39,17 @@ export default async function DocumentsPage({
   const { locale } = await params;
   setRequestLocale(locale);
 
+  const market = await getActiveMarket();
+  if (!market.features.export) {
+    return (
+      <MarketUnavailable
+        title="Document center"
+        feature="export documents"
+        marketName={market.shortName}
+      />
+    );
+  }
+
   const user = await getOrSyncUser().catch(() => null);
   const inquiries = user
     ? await getExportInquiriesForUser(user.id).catch(() => [])
@@ -58,7 +71,7 @@ export default async function DocumentsPage({
           <div>
             <h2 className="text-xs font-semibold">How documents work</h2>
             <p className="mt-1 text-xs text-secondary max-w-2xl">
-              DXB Motors connects you directly with the seller — we do not process
+              {market.brandName} connects you directly with the seller — we do not process
               or hold any documents ourselves. The yard provides the physical
               originals for each vehicle. Request a document below and our export
               desk will coordinate with the seller on your behalf.

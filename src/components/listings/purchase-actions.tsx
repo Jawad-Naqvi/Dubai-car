@@ -3,6 +3,7 @@ import { ContactPaywall } from "./paywall";
 import { ReserveButton } from "./reserve-button";
 import { RequestQuoteButton } from "@/components/quotes/request-quote-button";
 import type { MockListing } from "@/lib/mock-data";
+import { getMarket } from "@/lib/market";
 
 /**
  * The single place that decides what a buyer can DO with a listing.
@@ -25,6 +26,8 @@ export function PurchaseActions({
   const bulkEnabled = mode === "both" || mode === "quote_only";
   const retailEnabled = mode !== "quote_only";
   const minQty = listing.bulkMinQty ?? 2;
+  // Export is a UAE-only product — keyed off the listing's own market.
+  const exportEnabled = getMarket(listing.countryCode).features.export;
 
   return (
     <div className="space-y-2">
@@ -59,7 +62,7 @@ export function PurchaseActions({
           <p className="flex items-start gap-1.5 text-[10px] text-[#63666A] leading-relaxed">
             <Layers className="h-3 w-3 mt-px flex-shrink-0 text-[#8136B2]" />
             <span>
-              Buying for a fleet or for export? This seller takes bulk orders
+              {exportEnabled ? "Buying for a fleet or for export?" : "Buying for a fleet?"} This seller takes bulk orders
               from {minQty} units
               {listing.stockQty && listing.stockQty > 1
                 ? ` · ${listing.stockQty} in stock`

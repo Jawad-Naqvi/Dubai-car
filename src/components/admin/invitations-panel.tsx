@@ -1,5 +1,6 @@
 "use client";
 
+import { stableDate } from "@/components/ui/local-time";
 import { useState } from "react";
 import { useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
@@ -270,10 +271,7 @@ export function InvitationsPanel({
                   </div>
                   <span className="text-[10px] text-muted">
                     {inv.orgType} · expires{" "}
-                    {new Date(inv.expiresAt).toLocaleDateString(undefined, {
-                      day: "numeric",
-                      month: "short",
-                    })}
+                    {stableDate(inv.expiresAt, { year: false })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">

@@ -1,4 +1,5 @@
 import "server-only";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { dealerReviews, dealers } from "@/lib/db/schema";
@@ -73,13 +74,43 @@ export async function createReviewBySlug(
   const rating = Math.round(input.rating);
   if (!(rating >= 1 && rating <= 5)) return { ok: false, error: "Rating must be 1–5" };
 
-  const dealerId = await dealerIdForSlug(slug);
-  if (!dealerId) return { ok: false, error: "Dealer not found" };
+  const [dealer] = await db
+    .select({
+      id: dealers.id,
+      userId: dealers.userId,
+      countryCode: dealers.countryCode,
+    })
+    .from(dealers)
+    .where(eq(dealers.slug, slug))
+    .limit(1);
+  // A dealer only exists inside its own market.
+  if (!dealer || dealer.countryCode !== (await getActiveMarketCode())) {
+    return { ok: false, error: "Dealer not found" };
+  }
+  const dealerId = dealer.id;
+  // Ratings feed the dealer's public score, so: no reviewing yourself, and
+  // one review per account per dealer.
+  if (input.userId && dealer.userId === input.userId) {
+    return { ok: false, error: "You can't review your own dealership." };
+  }
+  if (input.userId) {
+    const [dup] = await db
+      .select({ id: dealerReviews.id })
+      .from(dealerReviews)
+      .where(
+        and(
+          eq(dealerReviews.dealerId, dealerId),
+          eq(dealerReviews.userId, input.userId),
+        ),
+      )
+      .limit(1);
+    if (dup) return { ok: false, error: "You've already reviewed this dealer." };
+  }
 
   await db.insert(dealerReviews).values({
     dealerId,
     userId: input.userId,
-    authorName: input.authorName?.slice(0, 120) || "Verified buyer",
+    authorName: input.authorName?.slice(0, 120) || "Buyer",
     rating,
     title: input.title?.slice(0, 160),
     body: input.body?.slice(0, 4000),

@@ -44,7 +44,10 @@ const nextConfig: NextConfig = {
       // Remote listing/catalog imagery (mirrors images.remotePatterns).
       "img-src 'self' data: blob: https:",
       "media-src 'self' https:",
-      "connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://api.stripe.com https://*.neon.tech wss://*.clerk.accounts.dev",
+      // `https://*.clerk.com:*` — Clerk's bot protection probes
+      // *.client.protect.clerk.com on non-standard ports (8443, 18443); without
+      // the port wildcard the browser blocked it on every page.
+      "connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://*.clerk.com:* https://api.stripe.com https://*.neon.tech wss://*.clerk.accounts.dev",
       "frame-src 'self' https://js.stripe.com https://challenges.cloudflare.com https://*.clerk.accounts.dev",
       "worker-src 'self' blob:",
       "object-src 'none'",

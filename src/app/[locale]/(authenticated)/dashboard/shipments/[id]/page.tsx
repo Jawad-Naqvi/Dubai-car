@@ -6,6 +6,8 @@ import { ChatInbox } from "@/components/chat/chat-inbox";
 import { getShipment } from "@/lib/data/freight";
 import { getMyOrgs } from "@/lib/data/orgs";
 import { INCOTERM_INFO } from "@/lib/freight/milestones";
+import { getActiveMarket } from "@/lib/market-active";
+import { MarketUnavailable } from "@/components/dashboard/market-unavailable";
 import { Ship, Lock, FileText } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +25,16 @@ export default async function ShipmentPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const market = await getActiveMarket();
+  if (!market.features.export) {
+    return (
+      <MarketUnavailable
+        title="Shipment"
+        feature="shipments"
+        marketName={market.shortName}
+      />
+    );
+  }
   const shipment = await getShipment(id);
   if (!shipment) notFound();
 

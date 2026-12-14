@@ -4,12 +4,19 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RadialGlow } from "@/components/marketing/radial-glow";
+import { useMarket } from "@/components/market/market-provider";
 import { Loader2, CheckCircle2 } from "lucide-react";
 
 const inputCls =
   "h-11 w-full rounded-xl bg-white border border-[#E5E5EA] text-[#141414] placeholder:text-muted px-3 text-sm focus:outline-none focus:border-[#141414]/40 focus:ring-2 focus:ring-[#141414]/10";
 
 export function ContactForm() {
+  const market = useMarket();
+  const isUAE = market.code === "AE";
+  // "Yard" and B2B importing are UAE-market concepts.
+  const roles = isUAE
+    ? ["I'm a yard / dealer", "I'm a private seller", "I'm a local buyer", "I'm a B2B importer"]
+    : ["I'm a dealer", "I'm a private seller", "I'm a buyer"];
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [form, setForm] = useState({
@@ -38,7 +45,7 @@ export function ContactForm() {
           buyerName: `${form.firstName} ${form.lastName}`.trim(),
           buyerEmail: form.email,
           buyerPhone: form.phone,
-          message: `[${form.role}] ${form.message}`,
+          message: `[${roles.includes(form.role) ? form.role : roles[0]}] ${form.message}`,
         }),
       });
       if (!res.ok) throw new Error();
@@ -96,14 +103,13 @@ export function ContactForm() {
               className={inputCls}
             />
             <select
-              value={form.role}
+              value={roles.includes(form.role) ? form.role : roles[0]}
               onChange={(e) => set("role", e.target.value)}
               className={inputCls}
             >
-              <option>I&apos;m a yard / dealer</option>
-              <option>I&apos;m a private seller</option>
-              <option>I&apos;m a local buyer</option>
-              <option>I&apos;m a B2B importer</option>
+              {roles.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
             </select>
             <textarea
               placeholder="Tell us how we can help…"

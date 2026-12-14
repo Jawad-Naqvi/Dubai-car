@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalTime } from "@/components/ui/local-time";
 import { useState } from "react";
 import { Link } from "@/i18n/routing";
 import { toast } from "sonner";
@@ -90,7 +91,7 @@ export function ReportsQueue({ initial }: { initial: Report[] }) {
               )}
               <p className="mt-1 text-[10px] text-muted">
                 {r.reporterEmail || "anonymous"} ·{" "}
-                {new Date(r.createdAt).toLocaleString()}
+                <LocalTime iso={r.createdAt} />
               </p>
             </div>
             <div className="flex flex-col gap-1 flex-shrink-0">

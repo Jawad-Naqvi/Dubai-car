@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { DocUpload } from "@/components/account/doc-upload";
+import { useMarket } from "@/components/market/market-provider";
+import { backUrlToSubmit, idDocCopy, idNumberError } from "@/components/account/id-doc";
 
 const inputCls =
   "w-full h-11 rounded-xl bg-white border border-[#E5E5EA] px-3.5 text-sm text-[#141414] placeholder:text-muted focus:outline-none focus:border-[#141414]/30 focus:ring-2 focus:ring-[#141414]/10";
@@ -33,6 +35,8 @@ export function IdentityDocuments({
   initial: IdentityInitial;
 }) {
   const router = useRouter();
+  const market = useMarket();
+  const doc = idDocCopy(market);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     emiratesIdNumber: initial.emiratesIdNumber ?? "",
@@ -45,18 +49,29 @@ export function IdentityDocuments({
     setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
-    if (!form.emiratesIdNumber.trim()) {
-      toast.error("Emirates ID number is required.");
+    const idErr = idNumberError(market, form.emiratesIdNumber);
+    if (idErr) {
+      toast.error(idErr);
       return;
     }
-    if (!form.emiratesIdFrontUrl || !form.emiratesIdBackUrl) {
-      toast.error("Both sides of your Emirates ID are required.");
+    if (doc.twoSided) {
+      if (!form.emiratesIdFrontUrl || !form.emiratesIdBackUrl) {
+        toast.error(`Both sides of your ${doc.label} are required.`);
+        return;
+      }
+    } else if (!form.emiratesIdFrontUrl) {
+      toast.error(`A scan of your ${doc.label} is required.`);
       return;
     }
     if (mode === "dealer" && (!form.tradeLicense.trim() || !form.tradeLicenseDocUrl)) {
-      toast.error("Trade license number and document are required.");
+      toast.error(`${doc.businessLabel} number and document are required.`);
       return;
     }
+    const backUrl = backUrlToSubmit(
+      market,
+      form.emiratesIdFrontUrl,
+      form.emiratesIdBackUrl,
+    );
     setBusy(true);
     try {
       const endpoint = mode === "dealer" ? "/api/dealer/profile" : "/api/account/verify-id";
@@ -66,14 +81,14 @@ export function IdentityDocuments({
           ? {
               emiratesIdNumber: form.emiratesIdNumber,
               emiratesIdFrontUrl: form.emiratesIdFrontUrl,
-              emiratesIdBackUrl: form.emiratesIdBackUrl,
+              emiratesIdBackUrl: backUrl,
               tradeLicense: form.tradeLicense,
               tradeLicenseDocUrl: form.tradeLicenseDocUrl,
             }
           : {
               emiratesIdNumber: form.emiratesIdNumber,
               emiratesIdFrontUrl: form.emiratesIdFrontUrl,
-              emiratesIdBackUrl: form.emiratesIdBackUrl,
+              emiratesIdBackUrl: backUrl,
             };
       const res = await fetch(endpoint, {
         method,
@@ -103,48 +118,52 @@ export function IdentityDocuments({
         </h3>
       </div>
       <p className="text-xs text-secondary mb-4 -mt-1">
-        Update your Emirates ID{mode === "dealer" ? " and trade license" : ""} anytime. Your Emirates
-        ID stays unique to your account.
+        Update your {doc.label}{mode === "dealer" ? ` and ${doc.businessLabelLower}` : ""} anytime. Your {doc.label}{" "}
+        stays unique to your account.
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className={mode === "dealer" ? "" : "sm:col-span-2"}>
           <label className="block text-xs font-medium text-[#141414] mb-1">
-            Emirates ID number *
+            {doc.label} number *
           </label>
           <input
             value={form.emiratesIdNumber}
             onChange={(e) => set("emiratesIdNumber")(e.target.value)}
-            placeholder="784-XXXX-XXXXXXX-X"
-            inputMode="numeric"
+            placeholder={doc.numberPlaceholder}
+            inputMode={doc.numberInputMode}
             className={inputCls}
           />
         </div>
         {mode === "dealer" && (
           <div>
-            <label className="block text-xs font-medium text-[#141414] mb-1">Trade license #</label>
+            <label className="block text-xs font-medium text-[#141414] mb-1">{doc.businessNumberLabel}</label>
             <input
               value={form.tradeLicense}
               onChange={(e) => set("tradeLicense")(e.target.value)}
-              placeholder="e.g. DED-123456"
+              placeholder={doc.businessNumberPlaceholder}
               className={inputCls}
             />
           </div>
         )}
-        <DocUpload
-          label="Emirates ID — front"
-          value={form.emiratesIdFrontUrl}
-          onChange={set("emiratesIdFrontUrl")}
-        />
-        <DocUpload
-          label="Emirates ID — back"
-          value={form.emiratesIdBackUrl}
-          onChange={set("emiratesIdBackUrl")}
-        />
+        <div className={doc.twoSided ? undefined : "sm:col-span-2"}>
+          <DocUpload
+            label={doc.twoSided ? `${doc.label} — front` : doc.label}
+            value={form.emiratesIdFrontUrl}
+            onChange={set("emiratesIdFrontUrl")}
+          />
+        </div>
+        {doc.twoSided && (
+          <DocUpload
+            label={`${doc.label} — back`}
+            value={form.emiratesIdBackUrl}
+            onChange={set("emiratesIdBackUrl")}
+          />
+        )}
         {mode === "dealer" && (
           <div className="sm:col-span-2">
             <DocUpload
-              label="Trade license document"
+              label={doc.businessDocUploadLabel}
               value={form.tradeLicenseDocUrl}
               onChange={set("tradeLicenseDocUrl")}
             />

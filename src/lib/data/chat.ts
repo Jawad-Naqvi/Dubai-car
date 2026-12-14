@@ -1,4 +1,5 @@
 import "server-only";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -103,6 +104,11 @@ function readableVisibilities(
 
 /** The caller's participant row, or null when they are not in the thread. */
 async function myParticipation(conversationId: string) {
+  // A malformed id can't be a conversation; without this guard Postgres
+  // rejects the uuid cast and the route answered 500 instead of 404.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversationId)) {
+    return null;
+  }
   const user = await getOrSyncUser().catch(() => null);
   if (!user) return null;
   const rows = await db
@@ -129,6 +135,8 @@ export async function getOrCreateConversation(input: {
   kind: ConversationKind;
   subjectId: string;
   title: string;
+  /** Market of the record the thread hangs off (listing / quote / order). */
+  countryCode?: string;
   participants: Array<{ userId: string; orgId?: string | null; role: OrgType }>;
 }): Promise<string | null> {
   if (!isDbEnabled()) return null;
@@ -153,6 +161,7 @@ export async function getOrCreateConversation(input: {
           kind: input.kind,
           subjectId: input.subjectId,
           title: input.title,
+          countryCode: input.countryCode ?? (await getActiveMarketCode()),
         })
         .returning({ id: conversations.id })
     )[0].id;
@@ -197,6 +206,8 @@ export async function getMyConversations(): Promise<ConversationSummary[]> {
       and(
         eq(conversationParticipants.userId, user.id),
         isNull(conversationParticipants.leftAt),
+        // One inbox per market: UAE chats never appear in India or vice versa.
+        eq(conversations.countryCode, await getActiveMarketCode()),
       ),
     )
     .orderBy(desc(conversations.lastMessageAt))

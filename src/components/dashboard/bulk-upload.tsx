@@ -5,6 +5,8 @@ import { useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
 import { parseCsv } from "@/lib/csv";
 import { Button } from "@/components/ui/button";
+import { useMarket } from "@/components/market/market-provider";
+import type { MarketCode } from "@/lib/market";
 import {
   Upload,
   Download,
@@ -30,17 +32,29 @@ const TEMPLATE_HEADERS = [
   "isExportReady",
 ];
 
-const TEMPLATE_SAMPLE = [
-  "Toyota,Land Cruiser,VXR,2022,45000,385000,SUV,Petrol,Automatic,Dubai,JTMHV05J004123456,Full service history · GCC spec,true",
-  "Nissan,Patrol,LE,2021,60000,265000,SUV,Petrol,Automatic,Sharjah,,Single owner,false",
-];
+// Sample rows per market: its own models, regions and price points. The
+// `priceAED` / `emirate` column NAMES are the import contract and stay as-is —
+// they hold the price in the market's currency and the market's region.
+const TEMPLATE_SAMPLE: Record<MarketCode, string[]> = {
+  AE: [
+    "Toyota,Land Cruiser,VXR,2022,45000,385000,SUV,Petrol,Automatic,Dubai,JTMHV05J004123456,Full service history · GCC spec,true",
+    "Nissan,Patrol,LE,2021,60000,265000,SUV,Petrol,Automatic,Sharjah,,Single owner,false",
+  ],
+  IN: [
+    "Maruti Suzuki,Swift,ZXi,2021,32000,625000,Hatchback,Petrol,Manual,Mumbai,MA3EWDE1S00123456,Full service history · single owner,false",
+    "Hyundai,Creta,SX,2022,28000,1350000,SUV,Diesel,Automatic,Bangalore,,Company serviced,false",
+  ],
+};
 
 type RowResult = { row: number; ok: boolean; title?: string; error?: string };
 
-const REQUIRED = ["make", "model", "year", "kms", "priceaed", "emirate"];
+// `price` is accepted as an alias of the legacy `priceAED` column name.
+const REQUIRED = ["make", "model", "year", "kms", "emirate"];
 
 export function BulkUpload() {
   const router = useRouter();
+  const market = useMarket();
+  const regionWord = market.regionLabel.toLowerCase();
   const inputRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [fileName, setFileName] = useState("");
@@ -48,12 +62,18 @@ export function BulkUpload() {
   const [results, setResults] = useState<RowResult[] | null>(null);
 
   const downloadTemplate = () => {
-    const csv = [TEMPLATE_HEADERS.join(","), ...TEMPLATE_SAMPLE].join("\n");
+    const csv = [
+      // India's template calls the column `price`; "priceAED" would be wrong there.
+      TEMPLATE_HEADERS.map((h) =>
+        h === "priceAED" && market.code !== "AE" ? "price" : h,
+      ).join(","),
+      ...TEMPLATE_SAMPLE[market.code],
+    ].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "dxb-motors-inventory-template.csv";
+    a.download = `${market.brandName.toLowerCase().replace(/\s+/g, "-")}-inventory-template.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -64,7 +84,9 @@ export function BulkUpload() {
     }
     if (isNaN(Number(r.year))) return "year must be a number";
     if (isNaN(Number(r.kms))) return "kms must be a number";
-    if (isNaN(Number(r.priceaed))) return "priceAED must be a number";
+    const price = r.priceaed ?? r.price;
+    if (!price || price.trim() === "") return "Missing price";
+    if (isNaN(Number(price))) return "price must be a number";
     return null;
   };
 
@@ -100,7 +122,7 @@ export function BulkUpload() {
         trim: r.trim,
         year: Number(r.year),
         kms: Number(r.kms),
-        priceAED: Number(r.priceaed),
+        priceAED: Number(r.priceaed ?? r.price),
         bodyType: r.bodytype,
         fuel: r.fuel,
         transmission: r.transmission,
@@ -143,8 +165,10 @@ export function BulkUpload() {
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-bold text-[#141414]">1. Download the template</h3>
             <p className="mt-1 text-xs text-secondary">
-              One row per car. Required columns: make, model, year, kms, priceAED,
-              emirate. Everything else is optional.
+              One row per car. Required columns: make, model, year, kms,{" "}
+              {market.code === "AE" ? "priceAED" : `price (in ${market.currency})`},
+              emirate{regionWord === "emirate" ? "" : ` (${regionWord})`}.
+              Everything else is optional.
             </p>
           </div>
           <Button variant="ghost" size="sm" onClick={downloadTemplate}>
@@ -204,7 +228,7 @@ export function BulkUpload() {
                   <th className="text-start px-3 py-2 font-medium">#</th>
                   <th className="text-start px-3 py-2 font-medium">Car</th>
                   <th className="text-start px-3 py-2 font-medium">Price</th>
-                  <th className="text-start px-3 py-2 font-medium">Emirate</th>
+                  <th className="text-start px-3 py-2 font-medium">{market.regionLabel}</th>
                   <th className="text-start px-3 py-2 font-medium">Status</th>
                 </tr>
               </thead>

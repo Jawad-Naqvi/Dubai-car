@@ -6,7 +6,7 @@ import { Link } from "@/i18n/routing";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { formatAED } from "@/lib/utils";
+import { useMarket, useMoney } from "@/components/market/market-provider";
 import { Loader2, Pencil, Tag } from "lucide-react";
 
 /**
@@ -23,14 +23,18 @@ export function SellerListingActions({
   price: number;
 }) {
   const router = useRouter();
+  const market = useMarket();
+  const money = useMoney();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(String(price));
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
     const next = Number(value);
-    if (!Number.isFinite(next) || next < 1000) {
-      toast.error("Enter a valid price (at least AED 1,000).");
+    if (!Number.isFinite(next) || next < market.minListingPrice) {
+      toast.error(
+        `Enter a valid price (at least ${money(market.minListingPrice)}).`,
+      );
       return;
     }
     if (next === price) {
@@ -48,8 +52,8 @@ export function SellerListingActions({
       if (!res.ok) throw new Error(data.error ?? "Could not update price.");
       toast.success(
         next < price
-          ? `Price dropped to ${formatAED(next)} — buyers will see a price-drop badge.`
-          : `Price updated to ${formatAED(next)}.`,
+          ? `Price dropped to ${money(next)} — buyers will see a price-drop badge.`
+          : `Price updated to ${money(next)}.`,
       );
       setOpen(false);
       router.refresh();
@@ -82,7 +86,7 @@ export function SellerListingActions({
         description="Lowering the price shows buyers a 'price drop' badge and records it in this car's price history."
       >
         <label className="text-[11px] uppercase tracking-wider text-muted mb-1.5 block">
-          Asking price (AED)
+          Asking price ({market.currency})
         </label>
         <input
           type="number"
@@ -91,7 +95,7 @@ export function SellerListingActions({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && save()}
-          min={1000}
+          min={market.minListingPrice}
         />
         <div className="mt-4 flex items-center justify-end gap-2">
           <Button variant="ghost" size="md" onClick={() => setOpen(false)}>

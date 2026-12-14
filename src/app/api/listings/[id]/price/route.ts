@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isDbEnabled } from "@/lib/db/enabled";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { listings } from "@/lib/db/schema";
@@ -17,6 +18,12 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (
+    isDbEnabled() &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  ) {
+    return NextResponse.json({ error: "Listing not found" }, { status: 404 });
+  }
   const body = await req.json().catch(() => ({}));
   const price = Number(body.price);
   if (!Number.isFinite(price)) {

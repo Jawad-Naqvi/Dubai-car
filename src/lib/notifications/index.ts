@@ -5,6 +5,7 @@ import { isDbEnabled } from "@/lib/db/enabled";
 import { sendEmail } from "@/lib/notify";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { log } from "@/lib/log";
+import { getMarket, isMarketCode } from "@/lib/market";
 import type {
   Audience,
   NotificationEvent,
@@ -15,12 +16,17 @@ import type {
 export * from "./events";
 export * from "./templates";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://dxbmotors.ae";
+/** Site origin for links: the configured app URL, else the market's own. */
+function siteUrl(countryCode?: string): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    getMarket(countryCode).url
+  );
+}
 
-function absolute(href?: string): string | undefined {
+function absolute(href?: string, countryCode?: string): string | undefined {
   if (!href) return undefined;
-  return href.startsWith("http") ? href : `${SITE_URL}${href}`;
+  return href.startsWith("http") ? href : `${siteUrl(countryCode)}${href}`;
 }
 
 /**
@@ -34,7 +40,7 @@ async function deliver(
   to: Recipient,
   msg: RenderedNotification,
 ): Promise<string[]> {
-  const link = absolute(msg.href);
+  const link = absolute(msg.href, event.countryCode);
   const emailBody = link ? `${msg.body}\n\nOpen it here: ${link}` : msg.body;
   const whatsappBody = `${msg.short ?? msg.body}${link ? `\n${link}` : ""}`;
   const delivered: string[] = [];
@@ -65,6 +71,7 @@ async function deliver(
     try {
       await db.insert(notifications).values({
         userId: to.userId,
+        countryCode: isMarketCode(event.countryCode) ? event.countryCode : "AE",
         event: event.key,
         title: msg.title,
         body: msg.body,

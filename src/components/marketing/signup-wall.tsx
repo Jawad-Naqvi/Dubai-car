@@ -28,10 +28,10 @@ export function SignupWall({
           <Lock className="h-5 w-5 text-[#8136B2]" />
         </div>
         <h3 className="mt-3 text-base font-bold text-[#141414]">
-          {remaining.toLocaleString()} more {label} available
+          {remaining.toLocaleString("en-US")} more {label} available
         </h3>
         <p className="mt-1 text-xs text-[#63666A] max-w-sm mx-auto">
-          Create a free account to see all {total.toLocaleString()} {label}, save
+          Create a free account to see all {total.toLocaleString("en-US")} {label}, save
           your favourites, and contact sellers directly.
         </p>
         <div className="mt-5 flex items-center justify-center gap-2">

@@ -30,9 +30,18 @@ const tajawal = Tajawal({
   display: "swap",
 });
 
-export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
-}
+/**
+ * Every page under a locale is rendered PER REQUEST.
+ *
+ * The market (UAE / India) comes from the visitor's cookie and session, so no
+ * page can be prerendered once and shared. This layout used to export
+ * `generateStaticParams`, which made Next treat the tree as static: the layout
+ * was rendered without the request's cookies, the market silently fell back to
+ * the UAE, and India visitors were sent UAE HTML (brand, makes, currency in
+ * every client component) that only corrected itself after JavaScript loaded —
+ * a visible flash of the wrong country plus React hydration errors.
+ */
+export const dynamic = "force-dynamic";
 
 const uaeMetadata: Metadata = {
   title: {
@@ -86,7 +95,15 @@ export default async function LocaleLayout({
             : "var(--font-dm-sans), var(--font-tajawal), ui-sans-serif, system-ui, sans-serif",
         }}
       >
+        {/* `dynamic`: resolve the session on the SERVER and hand it to the
+            client as initial state. Without it every client component that
+            asks "is someone signed in?" (header, account menu, country
+            switcher) rendered the signed-out variant on the server and flipped
+            after Clerk loaded in the browser — a visible flash, and, when
+            Clerk finished loading mid-hydration, a React hydration error.
+            Every page is already rendered per request, so this costs nothing. */}
         <ClerkProvider
+          dynamic
           appearance={{
             variables: {
               colorPrimary: "#141414",

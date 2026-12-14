@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useCallback, useEffect, useState } from "react";
 import { useLocale } from "next-intl";
+import { useUser } from "@clerk/nextjs";
+import { toast } from "sonner";
 import {
   formatMoney,
   getMarket,
@@ -54,9 +56,90 @@ export function MarketProvider({
 
   return (
     <MarketContext.Provider value={fixed ? getMarket(code) : market}>
+      {!fixed && <MarketSessionGuard />}
       {children}
     </MarketContext.Provider>
   );
+}
+
+function writeMarketCookie(code: MarketCode) {
+  const secure = window.location.protocol === "https:" ? "; secure" : "";
+  document.cookie = `${MARKET_COOKIE}=${code}; path=/; max-age=${
+    60 * 60 * 24 * 365
+  }; samesite=lax${secure}`;
+}
+
+/** The signed-in account's home market, or null (signed out / not stamped). */
+export function useHomeMarket(): MarketCode | null {
+  const { isSignedIn, user } = useUser();
+  if (!isSignedIn) return null;
+  // Platform admins oversee both markets and may switch freely.
+  if (user?.publicMetadata?.role === "admin") return null;
+  const m = user?.publicMetadata?.market;
+  return isMarketCode(m) ? m : null;
+}
+
+/**
+ * Keeps the browser in the signed-in account's HOME market.
+ *
+ * An account belongs to one market. If the market cookie disagrees with it —
+ * a new device, a sign-in started from the other country's storefront, an
+ * in-page login modal that never passes through /post-auth — this corrects the
+ * cookie and reloads once, so the user never sees the other market's currency
+ * or data while signed in. A brand-new account has no home market yet; the
+ * sync endpoint stamps it from the market they signed up in.
+ */
+function MarketSessionGuard() {
+  const { isLoaded, isSignedIn, user } = useUser();
+  const locale = useLocale();
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !user) return;
+    if (user.publicMetadata?.role === "admin") return; // not pinned
+    let cancelled = false;
+
+    const apply = (home: MarketCode) => {
+      if (cancelled) return;
+      const cookie = readMarketCookie() ?? DEFAULT_MARKET;
+      const wrongLocale = !getMarket(home).locales.includes(locale);
+      if (cookie === home && !wrongLocale) return;
+      // Reload guard: never loop if the cookie cannot be written.
+      const key = `dxb:market-sync:${home}`;
+      if (sessionStorage.getItem(key) === window.location.pathname) return;
+      sessionStorage.setItem(key, window.location.pathname);
+      writeMarketCookie(home);
+      if (wrongLocale) {
+        const lang = getMarket(home).locales[0];
+        window.location.replace(
+          window.location.pathname.replace(/^\/[a-z]{2}(?=\/|$)/, `/${lang}`) +
+            window.location.search,
+        );
+      } else {
+        window.location.reload();
+      }
+    };
+
+    const stored = user.publicMetadata?.market;
+    if (isMarketCode(stored)) {
+      apply(stored);
+    } else {
+      // First sight of this account: let the server stamp its home market.
+      fetch("/api/market/sync", { method: "POST" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (j && isMarketCode(j.market)) {
+            void user.reload().catch(() => {});
+            apply(j.market);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, isSignedIn, user, locale]);
+
+  return null;
 }
 
 export function useMarket(): Market {
@@ -71,22 +154,36 @@ export function useMarket(): Market {
  */
 export function useSelectMarket() {
   const locale = useLocale();
+  const home = useHomeMarket();
   return useCallback(
     (code: MarketCode, to?: string) => {
       const market = getMarket(code);
-      document.cookie = `${MARKET_COOKIE}=${market.code}; path=/; max-age=${
-        60 * 60 * 24 * 365
-      }; samesite=lax`;
+      // A signed-in account lives in one market. Switching country while
+      // signed in would show another market's cars against this account's
+      // (differently-scoped) saved cars, orders and messages.
+      if (home && home !== market.code) {
+        toast.message(
+          `Your account is registered in ${getMarket(home).name}.`,
+          {
+            description: `Sign out to browse ${market.name}, or create a separate account there.`,
+          },
+        );
+        return;
+      }
+      writeMarketCookie(market.code);
       const lang = market.locales.includes(locale) ? locale : market.locales[0];
       // Default: stay on the current page (swap the /<locale> prefix) so the
       // user immediately sees the new market in context. `to` overrides it.
-      const rest =
-        to ?? window.location.pathname.replace(/^\/[a-z]{2}(?=\/|$)/, "");
+      // A listing or dealer page belongs to ONE market, so staying on it after
+      // a switch would 404 — go to that market's browse page instead.
+      const current = window.location.pathname.replace(/^\/[a-z]{2}(?=\/|$)/, "");
+      const marketBound = /^\/(listings|dealers\/[^/]+|export|partners|dashboard|admin)(\/|$)/.test(current);
+      const rest = to ?? (marketBound ? "/buy" : current);
       const dest = `/${lang}${rest === "/" ? "" : rest}`;
       // Hard navigation (not the Next router) so the cookie is re-read.
       window.location.assign(dest || `/${lang}`);
     },
-    [locale],
+    [locale, home],
   );
 }
 

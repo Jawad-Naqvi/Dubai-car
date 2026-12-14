@@ -23,22 +23,29 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   // Listing now requires a verified account (Emirates ID on file) — sign-in is
   // mandatory. Rate-limited per IP so it can't be used to spam the marketplace.
-  const rl = rateLimit(`listings:${clientIp(req)}`, 8, 60 * 60_000);
-  if (!rl.ok) {
-    return NextResponse.json(
-      { error: "Listing limit reached, try again later." },
-      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
-    );
-  }
-
   const body = await req.json().catch(() => null);
   if (!body) return new NextResponse("Invalid JSON", { status: 400 });
 
   const user = await getOrSyncUser().catch(() => null);
   if (!user) {
+    // Anonymous callers can't list at all; throttle the attempts per IP.
+    const anon = rateLimit(`listings-anon:${clientIp(req)}`, 20, 60 * 60_000);
     return NextResponse.json(
-      { error: "Please sign in and verify your Emirates ID to list a car." },
-      { status: 401 },
+      { error: "Please sign in and verify your identity to list a car." },
+      { status: anon.ok ? 401 : 429 },
+    );
+  }
+
+  // Throttle per ACCOUNT, not per IP. The old limit was 8 requests an hour per
+  // IP address, counting drafts and failed attempts — a dealer adding stock
+  // (or several staff behind one office connection) was locked out after a
+  // handful of cars. Dealers get room to load inventory; individuals less.
+  const limit = user.role === "dealer" || user.role === "admin" ? 120 : 20;
+  const rl = rateLimit(`listings:${user.id}`, limit, 60 * 60_000);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "You've added a lot of listings in the last hour — please try again a little later." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
     );
   }
 

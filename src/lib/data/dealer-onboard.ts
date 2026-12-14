@@ -1,4 +1,5 @@
 import "server-only";
+import { patchClerkMetadata } from "@/lib/clerk-user";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { clerkClient } from "@clerk/nextjs/server";
@@ -14,18 +15,22 @@ import {
 } from "./users";
 import { bust } from "./revalidate";
 import { sendEmail } from "@/lib/notify";
+import { getMarket } from "@/lib/market";
 
 export const becomeDealerSchema = z.object({
   businessName: z.string().min(2, "Business name is required"),
-  emirate: z.string().min(2, "Emirate is required"),
+  emirate: z.string().min(2, "Location is required"),
   phone: z.string().min(6, "A contact number is required"),
   whatsapp: z.string().optional(),
   tagline: z.string().optional(),
-  emiratesIdNumber: z.string().min(4, "Emirates ID number is required"),
-  emiratesIdFrontUrl: z.string().min(1, "Emirates ID (front) is required"),
-  emiratesIdBackUrl: z.string().min(1, "Emirates ID (back) is required"),
-  tradeLicense: z.string().min(2, "Trade license number is required"),
-  tradeLicenseDocUrl: z.string().min(1, "Trade license document is required"),
+  // Field names are historical; they hold the identity + business documents
+  // of the account's market (UAE: Emirates ID + trade license; India: PAN +
+  // GST certificate). Per-market rules are enforced in becomeDealer().
+  emiratesIdNumber: z.string().min(4, "ID number is required"),
+  emiratesIdFrontUrl: z.string().min(1, "A photo of your ID (front) is required"),
+  emiratesIdBackUrl: z.string().optional().default(""),
+  tradeLicense: z.string().min(2, "Business registration number is required"),
+  tradeLicenseDocUrl: z.string().min(1, "Business registration document is required"),
 });
 export type BecomeDealerInput = z.infer<typeof becomeDealerSchema>;
 
@@ -67,12 +72,22 @@ export async function becomeDealer(raw: unknown): Promise<BecomeDealerResult> {
     };
   }
 
-  // One Emirates ID = one account (globally, across individuals and dealers).
-  const normalizedEid = normalizeEmiratesId(input.emiratesIdNumber);
+  // The dealership belongs to the account's home market — never to whatever
+  // market cookie the browser happens to carry, and never to a column default.
+  const market = getMarket(user.homeMarket);
+  if (market.idDoc.twoSided && !input.emiratesIdBackUrl) {
+    return { ok: false, error: `${market.idDoc.label} (back) is required.` };
+  }
+
+  // One identity document = one account (globally, individuals and dealers).
+  const normalizedEid = normalizeEmiratesId(input.emiratesIdNumber, market.code);
+  if (market.code === "IN" && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(normalizedEid)) {
+    return { ok: false, error: "Please enter a valid PAN (format ABCDE1234F)." };
+  }
   if (await emiratesIdInUse(normalizedEid, user.id)) {
     return {
       ok: false,
-      error: "This Emirates ID is already registered to another account.",
+      error: `This ${market.idDoc.label} is already registered to another account.`,
     };
   }
 
@@ -103,7 +118,7 @@ export async function becomeDealer(raw: unknown): Promise<BecomeDealerResult> {
       .where(eq(dealers.id, existing.id));
     await promoteToDealer(user);
     await syncUserIdentity(user.id, normalizedEid, input);
-    await notifyApplicationReceived(user.email, input.businessName);
+    await notifyApplicationReceived(user.email, input.businessName, market.code);
     return { ok: true, dealerSlug: existing.slug };
   }
 
@@ -123,6 +138,7 @@ export async function becomeDealer(raw: unknown): Promise<BecomeDealerResult> {
       slug,
       businessName: input.businessName,
       emirate: input.emirate,
+      countryCode: market.code,
       phone: input.phone,
       whatsapp: input.whatsapp || input.phone,
       tradeLicense: input.tradeLicense,
@@ -140,7 +156,7 @@ export async function becomeDealer(raw: unknown): Promise<BecomeDealerResult> {
   await promoteToDealer(user);
   await syncUserIdentity(user.id, normalizedEid, input);
   bust("listings");
-  await notifyApplicationReceived(user.email, input.businessName);
+  await notifyApplicationReceived(user.email, input.businessName, market.code);
   return { ok: true, dealerSlug: dealer?.slug ?? slug };
 }
 
@@ -172,20 +188,22 @@ async function promoteToDealer(user: CurrentUser) {
   if (user.role === "dealer") return;
   await db.update(users).set({ role: "dealer" }).where(eq(users.id, user.id));
   try {
-    const client = await clerkClient();
-    await client.users.updateUserMetadata(user.clerkId, {
-      publicMetadata: { role: "dealer" },
-    });
+    await patchClerkMetadata(user.clerkId, { role: "dealer" });
   } catch {
     // DB role still updated; Clerk metadata reconciles on next sync.
   }
 }
 
-async function notifyApplicationReceived(email: string, businessName: string) {
+async function notifyApplicationReceived(
+  email: string,
+  businessName: string,
+  marketCode: string,
+) {
+  const m = getMarket(marketCode);
   await sendEmail({
     to: email,
-    subject: "We've received your DXB Motors seller application",
-    body: `Thanks for applying to sell on DXB Motors as "${businessName}". Our team reviews Emirates ID and trade license documents before approving new sellers — you'll get an email as soon as a decision is made, usually within 1-2 business days.`,
+    subject: `We've received your ${m.brandName} seller application`,
+    body: `Thanks for applying to sell on ${m.brandName} as "${businessName}". Our team reviews ${m.idDoc.label} and ${m.businessDocLabel.toLowerCase()} documents before approving new sellers — you'll get an email as soon as a decision is made, usually within 1-2 business days.`,
     label: "kyc application received",
   });
 }

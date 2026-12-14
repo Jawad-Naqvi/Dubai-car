@@ -19,6 +19,8 @@ import { mockListings } from "@/lib/mock-data";
 export async function valuateAndStore(
   input: ValuationInput,
   userId?: string,
+  /** Market to draw comparables from (prices are per-market currency). */
+  countryCode: string = "AE",
 ): Promise<ValuationResult> {
   let marketBase: number | undefined;
   let comps = 0;
@@ -32,6 +34,7 @@ export async function valuateAndStore(
           eq(listings.make, input.make),
           sql`abs(${listings.year} - ${input.year}) <= 3`,
           eq(listings.status, "active"),
+          eq(listings.countryCode, countryCode),
         ),
       )
       .limit(50);
@@ -42,7 +45,10 @@ export async function valuateAndStore(
     }
   } else {
     const matches = mockListings.filter(
-      (l) => l.make === input.make && Math.abs(l.year - input.year) <= 3,
+      (l) =>
+        l.make === input.make &&
+        Math.abs(l.year - input.year) <= 3 &&
+        (l.countryCode ?? "AE") === countryCode,
     );
     if (matches.length >= 2) {
       comps = matches.length;

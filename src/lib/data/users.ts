@@ -1,9 +1,13 @@
 import "server-only";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { cache } from "react";
+import { auth } from "@clerk/nextjs/server";
+import { getClerkUser, patchClerkMetadata } from "@/lib/clerk-user";
 import { eq, and, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, dealers, type User } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
+import { isMarketCode, type MarketCode } from "@/lib/market";
+import { getCookieMarket } from "@/lib/market-active";
 
 export type Role = "buyer" | "dealer" | "b2b_importer" | "admin";
 
@@ -12,8 +16,11 @@ export type Role = "buyer" | "dealer" | "b2b_importer" | "admin";
  * 1234567-1", "784 1990 1234567 1" and "78419901234567 1" all compare equal
  * and the uniqueness rule can't be bypassed by reformatting.
  */
-export function normalizeEmiratesId(raw: string): string {
-  return (raw || "").replace(/\D/g, "");
+export function normalizeEmiratesId(raw: string, market: string = "AE"): string {
+  // UAE: Emirates ID is numeric. Other markets' identity numbers (e.g. an
+  // Indian PAN, "ABCDE1234F") are alphanumeric — keep letters, drop separators.
+  if (market === "AE") return (raw || "").replace(/\D/g, "");
+  return (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
 /**
@@ -26,7 +33,9 @@ export async function emiratesIdInUse(
   exceptUserId?: string,
 ): Promise<boolean> {
   if (!isDbEnabled()) return false;
-  const normalized = normalizeEmiratesId(emiratesIdNumber);
+  // Callers pass an already market-normalised value; this pass only strips
+  // separators so it is safe for both numeric and alphanumeric documents.
+  const normalized = (emiratesIdNumber || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!normalized) return false;
   const where = exceptUserId
     ? and(eq(users.emiratesIdNumber, normalized), ne(users.id, exceptUserId))
@@ -35,11 +44,21 @@ export async function emiratesIdInUse(
   return !!rows[0];
 }
 
-/** Role from Clerk publicMetadata (source of truth for RBAC). */
+/**
+ * The signed-in account's role.
+ *
+ * Fast path: the session token (when the Clerk instance is configured to put
+ * `metadata` in it). Otherwise it is resolved by getOrSyncUser — database
+ * first, with Clerk consulted through a short cache — so this never makes a
+ * Clerk call per request and never throws when Clerk is rate-limiting.
+ */
 export async function getCurrentRole(): Promise<Role> {
-  const { sessionClaims } = await auth();
-  const role = (sessionClaims?.metadata as { role?: Role } | undefined)?.role;
-  return role ?? "buyer";
+  const { userId, sessionClaims } = await auth();
+  if (!userId) return "buyer";
+  const claimed = (sessionClaims?.metadata as { role?: Role } | undefined)?.role;
+  if (claimed) return claimed;
+  const user = await getOrSyncUser().catch(() => null);
+  return user?.role ?? "buyer";
 }
 
 /**
@@ -82,6 +101,55 @@ export interface CurrentUser {
   emiratesIdNumber?: string | null;
   /** True once the user has submitted their Emirates ID (identity on file). */
   idVerified: boolean;
+  /** The one market this account belongs to (see ensureHomeMarket). */
+  homeMarket: MarketCode;
+}
+
+/**
+ * HOME MARKET — every account belongs to exactly one market.
+ *
+ * The two storefronts (UAE, India) share one login system but must behave as
+ * two separate products: a person who signs up on the India site is an India
+ * user, sees India data in INR, and lands back in India every time they sign
+ * in, on any device. The market is stored on the Clerk user
+ * (`publicMetadata.market`) so it travels with the session rather than with a
+ * browser cookie.
+ *
+ * It is stamped once, the first time we see the user:
+ *   - a dealer's market is their dealership's country (authoritative);
+ *   - otherwise it is the market they were browsing when they signed up.
+ * It is never changed afterwards by anything a visitor can do.
+ */
+export async function ensureHomeMarket(
+  clerkId: string,
+  /** Market already on the account (session token / Clerk), if known. */
+  known: unknown,
+  internalUserId?: string,
+): Promise<MarketCode> {
+  if (isMarketCode(known)) return known;
+
+  let market: MarketCode | null = null;
+  if (internalUserId && isDbEnabled()) {
+    try {
+      const d = await db
+        .select({ countryCode: dealers.countryCode })
+        .from(dealers)
+        .where(eq(dealers.userId, internalUserId))
+        .limit(1);
+      if (isMarketCode(d[0]?.countryCode)) market = d[0].countryCode;
+    } catch {
+      // Fall through to the browsing market.
+    }
+  }
+  market = market ?? (await getCookieMarket()) ?? "AE";
+
+  try {
+    await patchClerkMetadata(clerkId, { market });
+  } catch {
+    // Not fatal: the database copy below is what the app reads; Clerk is
+    // brought in step on a later request.
+  }
+  return market;
 }
 
 /**
@@ -90,71 +158,105 @@ export interface CurrentUser {
  * row exists for any authed action). Returns null when signed out. In demo
  * mode (no DB) it returns a lightweight identity derived from Clerk.
  */
-export async function getOrSyncUser(): Promise<CurrentUser | null> {
-  const cu = await currentUser();
-  if (!cu) return null;
-
-  const email = cu.emailAddresses[0]?.emailAddress ?? "";
-  const name =
-    [cu.firstName, cu.lastName].filter(Boolean).join(" ") || cu.username || "User";
-  const role = ((cu.publicMetadata as { role?: Role })?.role ?? "buyer") as Role;
+export const getOrSyncUser = cache(async (): Promise<CurrentUser | null> => {
+  // Who is signed in comes from the session token — verified locally, no
+  // network call. (Deduplicated per request by cache().)
+  const { userId, sessionClaims } = await auth();
+  if (!userId) return null;
+  const claims = (sessionClaims?.metadata ?? undefined) as
+    | { role?: Role; market?: string }
+    | undefined;
 
   if (!isDbEnabled()) {
+    // Demo mode (no database): a lightweight identity straight from Clerk.
+    const cu = await getClerkUser(userId);
+    if (!cu) return null;
     return {
       id: `demo-${cu.id}`,
       clerkId: cu.id,
-      email,
-      name,
-      role,
+      email: cu.email,
+      name: cu.name,
+      role: ((claims?.role ?? cu.meta.role ?? "buyer") as Role),
       imageUrl: cu.imageUrl,
       emiratesIdNumber: null,
       idVerified: false,
+      homeMarket: await ensureHomeMarket(cu.id, claims?.market ?? cu.meta.market),
     };
   }
 
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.clerkId, cu.id))
-    .limit(1);
+  let row: User | undefined = (
+    await db.select().from(users).where(eq(users.clerkId, userId)).limit(1)
+  )[0];
 
-  let row: User;
-  if (existing[0]) {
-    row = existing[0];
-  } else {
+  // Clerk is needed (a) to create the row the first time an account is seen,
+  // and (b) when the token carries no metadata, to learn about role / market
+  // changes made in the Clerk dashboard. Both go through a 60-second cache
+  // that serves the last known value if Clerk is unavailable.
+  const needsClerk = !row || claims === undefined || !isMarketCode(row.homeMarket);
+  const cu = needsClerk ? await getClerkUser(userId) : null;
+
+  if (!row) {
+    // First sight and Clerk can't tell us who this is right now: treat the
+    // request as signed-out rather than crash; the next request will succeed.
+    if (!cu) return null;
     const [created] = await db
       .insert(users)
       .values({
-        clerkId: cu.id,
-        email,
-        name,
+        clerkId: userId,
+        email: cu.email,
+        name: cu.name,
         imageUrl: cu.imageUrl,
-        role,
+        role: (cu.meta.role ?? "buyer") as Role,
       })
       .onConflictDoNothing()
       .returning();
     row =
       created ??
-      (
-        await db
-          .select()
-          .from(users)
-          .where(eq(users.clerkId, cu.id))
-          .limit(1)
-      )[0];
+      (await db.select().from(users).where(eq(users.clerkId, userId)).limit(1))[0];
+    if (!row) return null;
   }
+
+  // ---- Home market: the database copy is what the app reads. ----
+  let homeMarket: MarketCode;
+  if (isMarketCode(row.homeMarket)) {
+    homeMarket = row.homeMarket;
+  } else {
+    homeMarket = await ensureHomeMarket(
+      userId,
+      claims?.market ?? cu?.meta.market,
+      row.id,
+    );
+    await db
+      .update(users)
+      .set({ homeMarket })
+      .where(eq(users.id, row.id))
+      .catch(() => {});
+  }
+
+  // ---- Role ----
+  // Clerk is the authority for ADMIN (it can be revoked there, and must take
+  // effect): an account is admin only while Clerk says so. If Clerk cannot be
+  // reached and we have no cached answer, that fails closed (not admin).
+  // Dealer / importer roles are granted by this app and live in the database.
+  const clerkRole = claims?.role ?? (cu?.meta.role as Role | undefined);
+  let role: Role;
+  if (clerkRole === "admin") role = "admin";
+  else if (row.role === "admin") role = clerkRole ?? "buyer";
+  else if (row.role !== "buyer") role = row.role;
+  else role = clerkRole ?? "buyer";
 
   return {
     id: row.id,
     clerkId: row.clerkId,
     email: row.email,
-    name: row.name ?? name,
-    role: row.role,
-    imageUrl: row.imageUrl ?? undefined,
+    name: row.name ?? cu?.name ?? "User",
+    role,
+    imageUrl: row.imageUrl ?? cu?.imageUrl ?? undefined,
     emiratesIdNumber: row.emiratesIdNumber ?? null,
     idVerified: !!row.emiratesIdNumber,
+    homeMarket,
   };
-}
+});
 
 export type SidebarRole =
   | "dealer"

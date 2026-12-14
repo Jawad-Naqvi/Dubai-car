@@ -2,13 +2,19 @@ import { SignIn } from "@clerk/nextjs";
 import { Link } from "@/i18n/routing";
 import { AuthShell, clerkAuthAppearance } from "@/components/auth/auth-shell";
 import { MarketBrandName } from "@/components/market/market-brand-name";
+import { getActiveMarket } from "@/lib/market-active";
 
 export default async function SignInPage() {
+  const market = await getActiveMarket();
   return (
     <AuthShell
       eyebrow="A wise choice"
       quoteLines={["Drive", "Everything", "You Want"]}
-      quoteSub="Verified cars, trusted dealers, and worldwide export. Trust the process — enjoy the drive."
+      quoteSub={
+        market.features.export
+          ? "Verified cars, trusted dealers, and worldwide export. Trust the process — enjoy the drive."
+          : `Verified cars and trusted dealers across ${market.name}. Trust the process — enjoy the drive.`
+      }
       title="Welcome Back"
       subtitle="Enter your email and password to access your account"
       footer={

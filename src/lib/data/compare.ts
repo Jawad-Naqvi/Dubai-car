@@ -1,8 +1,25 @@
 import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { compareListings } from "@/lib/db/schema";
+import { compareListings, listings } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
+import { getActiveMarketCode } from "@/lib/market-active";
+
+/** Tray rows for this user in the ACTIVE market only (each market has its own
+ *  tray: comparing an AED car with an INR car is meaningless). */
+async function marketTrayWhere(userId: string) {
+  const market = await getActiveMarketCode();
+  return and(
+    eq(compareListings.userId, userId),
+    inArray(
+      compareListings.listingId,
+      db
+        .select({ id: listings.id })
+        .from(listings)
+        .where(eq(listings.countryCode, market)),
+    ),
+  );
+}
 
 /** Keep the account tray in step with the client cap (MAX_COMPARE). */
 export const MAX_COMPARE = 3;
@@ -16,7 +33,7 @@ export async function getCompareIds(userId: string): Promise<string[]> {
   const rows = await db
     .select({ listingId: compareListings.listingId })
     .from(compareListings)
-    .where(eq(compareListings.userId, userId))
+    .where(await marketTrayWhere(userId))
     .orderBy(desc(compareListings.createdAt))
     .limit(MAX_COMPARE);
   return rows.map((r) => r.listingId);
@@ -26,7 +43,7 @@ async function count(userId: string): Promise<number> {
   const [row] = await db
     .select({ c: sql<number>`count(*)::int` })
     .from(compareListings)
-    .where(eq(compareListings.userId, userId));
+    .where(await marketTrayWhere(userId));
   return row?.c ?? 0;
 }
 
@@ -39,6 +56,7 @@ export async function addCompare(
   listingId: string,
 ): Promise<{ ok: boolean; full?: boolean }> {
   if (!isDbEnabled() || !UUID_RE.test(listingId)) return { ok: false };
+  if (!(await listingInMarket([listingId])).length) return { ok: false };
   const existing = await db
     .select({ listingId: compareListings.listingId })
     .from(compareListings)
@@ -74,10 +92,22 @@ export async function removeCompare(
     );
 }
 
-/** Empty the user's compare tray. */
+/** Empty the user's compare tray (the active market's tray only). */
 export async function clearCompare(userId: string): Promise<void> {
   if (!isDbEnabled()) return;
-  await db.delete(compareListings).where(eq(compareListings.userId, userId));
+  await db.delete(compareListings).where(await marketTrayWhere(userId));
+}
+
+/** The subset of ids that are real listings in the active market. */
+async function listingInMarket(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const market = await getActiveMarketCode();
+  const rows = await db
+    .select({ id: listings.id })
+    .from(listings)
+    .where(and(inArray(listings.id, ids), eq(listings.countryCode, market)));
+  const ok = new Set(rows.map((r) => r.id));
+  return ids.filter((id) => ok.has(id));
 }
 
 /**
@@ -89,7 +119,9 @@ export async function mergeCompare(
   listingIds: string[],
 ): Promise<void> {
   if (!isDbEnabled()) return;
-  const incoming = [...new Set(listingIds)].filter((id) => UUID_RE.test(id));
+  const incoming = await listingInMarket(
+    [...new Set(listingIds)].filter((id) => UUID_RE.test(id)),
+  );
   if (incoming.length === 0) return;
   const room = MAX_COMPARE - (await count(userId));
   if (room <= 0) return;

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { dealers, payments, subscriptions, listings } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
 import { bust } from "@/lib/data/revalidate";
-import { subscriptionTiers } from "@/lib/brand";
+import { getMarket } from "@/lib/market";
 
 export const runtime = "nodejs";
 
@@ -51,10 +51,12 @@ export async function POST(req: Request) {
     // Individual per-listing fee: move the paid draft into the review queue.
     if (session.metadata?.type === "listing_fee" && session.metadata?.listingId) {
       const listingId = session.metadata.listingId;
+      // Only a still-unpaid draft moves on; a replayed or stale event must not
+      // push a rejected/archived listing back into the queue.
       await db
         .update(listings)
         .set({ status: "pending_review" })
-        .where(eq(listings.id, listingId));
+        .where(and(eq(listings.id, listingId), eq(listings.status, "draft")));
       await db.insert(payments).values({
         amountAED: Math.round((session.amount_total ?? 0) / 100),
         type: "featured_listing",
@@ -71,7 +73,16 @@ export async function POST(req: Request) {
     const dealerId = session.metadata?.dealerId;
     const tierId = session.metadata?.tier;
     if (dealerId && tierId) {
-      const tier = subscriptionTiers.find((t) => t.id === tierId);
+      // Record what was actually charged, in the dealer's market currency.
+      const [paidDealer] = await db
+        .select({ countryCode: dealers.countryCode, userId: dealers.userId })
+        .from(dealers)
+        .where(eq(dealers.id, dealerId))
+        .limit(1);
+      const planPrice =
+        getMarket(paidDealer?.countryCode).planPrices[
+          tierId as "silver" | "gold" | "platinum"
+        ] ?? 0;
       await db
         .update(dealers)
         .set({
@@ -89,7 +100,11 @@ export async function POST(req: Request) {
           typeof session.subscription === "string" ? session.subscription : undefined,
       });
       await db.insert(payments).values({
-        amountAED: tier?.monthlyAED ?? 0,
+        amountAED:
+          session.amount_total != null
+            ? Math.round(session.amount_total / 100)
+            : planPrice,
+        userId: paidDealer?.userId,
         type: "subscription",
         gateway: "stripe",
         gatewayRef: session.id,

@@ -1,4 +1,5 @@
 import "server-only";
+import { formatMoneyFor } from "@/lib/market";
 import { getLeadsForDealer, getMessagesForUser } from "./leads";
 import { getQuotesForBuyer, getQuotesForDealer } from "./quotes";
 import { getListingsByIds } from "./listings";
@@ -63,8 +64,9 @@ const LEAD_TYPE_LABEL: Record<string, string> = {
   finance_preapproval: "Finance request",
 };
 
-function aed(n?: number | null): string {
-  return n || n === 0 ? `AED ${Number(n).toLocaleString("en-US")}` : "—";
+/** Money in the currency of the quote's own market. */
+function aed(n?: number | null, countryCode?: string): string {
+  return n || n === 0 ? formatMoneyFor(Number(n), countryCode) : "—";
 }
 
 /** Newest-activity-first, with the "needs my reply" ones surfacing naturally. */
@@ -103,7 +105,9 @@ export async function getConversationsFor(
 ): Promise<Conversation[]> {
   const [leadThreads, quoteThreads] = await Promise.all([
     audience === "seller"
-      ? getLeadsForDealer(dealerId).catch(() => [])
+      ? // A private seller has no dealer record: scope to their own cars'
+        // enquiries, otherwise their inbox was always empty.
+        getLeadsForDealer(dealerId, dealerId ? undefined : userId).catch(() => [])
       : getMessagesForUser(userId).catch(() => []),
     audience === "seller"
       ? getQuotesForDealer(dealerId, userId).catch(() => [])
@@ -204,8 +208,8 @@ export async function getConversationsFor(
         id: `${q.id}-response`,
         senderRole: "dealer",
         body:
-          `Quoted ${aed(q.quotedUnitPriceAED)} per unit — ` +
-          `${aed(q.quotedTotalAED)} total for ${q.quotedQuantity ?? q.quantity} units.` +
+          `Quoted ${aed(q.quotedUnitPriceAED, q.countryCode)} per unit — ` +
+          `${aed(q.quotedTotalAED, q.countryCode)} total for ${q.quotedQuantity ?? q.quantity} units.` +
           (q.quotedNotes ? `\n\n${q.quotedNotes}` : ""),
         createdAt: q.respondedAt,
         system: true,

@@ -22,6 +22,8 @@ export { ORDER_STATUS_LABEL, type OrderStatus } from "@/lib/quote-status";
 import type { OrderStatus } from "@/lib/quote-status";
 
 export interface OrderView {
+  /** Market the order belongs to (formats its amounts). */
+  countryCode?: string;
   id: string;
   reference: string;
   quoteId?: string;
@@ -145,7 +147,11 @@ export async function createOrderFromQuote(
   }
 
   const [src] = await db
-    .select({ dealerId: quotes.dealerId, sellerId: quotes.sellerId })
+    .select({
+      dealerId: quotes.dealerId,
+      sellerId: quotes.sellerId,
+      countryCode: quotes.countryCode,
+    })
     .from(quotes)
     .where(eq(quotes.id, quote.id))
     .limit(1);
@@ -155,6 +161,7 @@ export async function createOrderFromQuote(
     .values({
       reference,
       quoteId: quote.id,
+      countryCode: src?.countryCode ?? "AE",
       listingId: quote.listingId,
       dealerId: src?.dealerId,
       sellerId: src?.sellerId,
@@ -255,17 +262,28 @@ export async function createRetailOrder(
       model: listings.model,
       year: listings.year,
       price: listings.priceAED,
+      countryCode: listings.countryCode,
+      status: listings.status,
     })
     .from(listings)
     .where(eq(listings.id, input.listingId))
     .limit(1);
   if (!l) throw new Error("Listing not found.");
+  // Market isolation + availability: only a live car in the buyer's own
+  // market can be reserved.
+  if (l.countryCode !== (await getActiveMarketCode())) {
+    throw new Error("This car is not available in your country.");
+  }
+  if (l.status !== "active") {
+    throw new Error("This car is no longer available.");
+  }
 
   const title = `${l.year} ${l.make} ${l.model}`;
   const [row] = await db
     .insert(orders)
     .values({
       reference,
+      countryCode: l.countryCode,
       listingId: input.listingId,
       dealerId: l.dealerId,
       sellerId: l.sellerId,
@@ -296,6 +314,7 @@ export async function createRetailOrder(
   const contacts = await sellerContactForOrder(row.id);
   void notify(
     orderCreatedEvent({
+      countryCode: l.countryCode,
       reference,
       subject: title,
       quantity,
@@ -339,17 +358,16 @@ export async function createRetailOrder(
 /* Read + transitions                                                  */
 /* ------------------------------------------------------------------ */
 
-async function dbOrdersWhere(clause: ReturnType<typeof eq>): Promise<OrderView[]> {
-  // Scope orders to the active market via the ordered listing's country, so a
-  // buyer's/seller's UAE and India orders are separate.
-  const market = await getActiveMarketCode();
-  const marketScope = inArray(
-    orders.listingId,
-    db
-      .select({ id: listings.id })
-      .from(listings)
-      .where(eq(listings.countryCode, market)),
-  );
+async function dbOrdersWhere(
+  clause: ReturnType<typeof eq>,
+  opts: { anyMarket?: boolean } = {},
+): Promise<OrderView[]> {
+  // Scope orders to the active market using the order's own market column, so
+  // bulk orders with no listing (and orders whose car was later deleted) are
+  // not silently dropped the way the old listing sub-select dropped them.
+  const marketScope = opts.anyMarket
+    ? undefined
+    : eq(orders.countryCode, await getActiveMarketCode());
   const rows = await db
     .select({
       o: orders,
@@ -363,6 +381,7 @@ async function dbOrdersWhere(clause: ReturnType<typeof eq>): Promise<OrderView[]
     .limit(200);
   return rows.map((r) => ({
     id: r.o.id,
+    countryCode: r.o.countryCode,
     reference: r.o.reference,
     quoteId: r.o.quoteId ?? undefined,
     listingId: r.o.listingId ?? undefined,
@@ -414,12 +433,72 @@ export async function getOrdersForDealer(
   }
 }
 
+/** Which statuses an order may move to from each status. */
+const ORDER_TRANSITIONS: Record<string, OrderStatus[]> = {
+  pending: ["confirmed", "cancelled"],
+  confirmed: ["in_progress", "cancelled"],
+  in_progress: ["completed", "cancelled"],
+  completed: [],
+  cancelled: [],
+};
+
+export class OrderError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Move an order along its pipeline — ONLY by a party to that order.
+ *
+ * This used to take just (id, status): any signed-in user could cancel any
+ * order, and any account with the dealer role could set any status on any
+ * order, including moving a completed one back to pending.
+ */
 export async function updateOrderStatus(
   id: string,
   status: OrderStatus,
+  actor: { userId: string; role: string; dealerId?: string | null },
 ): Promise<OrderView | null> {
   const now = new Date();
   let view: OrderView | null = null;
+
+  if (isDbEnabled()) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    const [o] = await db
+      .select({
+        status: orders.status,
+        buyerId: orders.buyerId,
+        dealerId: orders.dealerId,
+        sellerId: orders.sellerId,
+      })
+      .from(orders)
+      .where(eq(orders.id, id))
+      .limit(1);
+    if (!o) return null;
+    const isAdmin = actor.role === "admin";
+    const isSeller =
+      (!!o.dealerId && o.dealerId === actor.dealerId) ||
+      (!!o.sellerId && o.sellerId === actor.userId);
+    const isBuyer = !!o.buyerId && o.buyerId === actor.userId;
+    // Not a party: indistinguishable from "does not exist".
+    if (!isAdmin && !isSeller && !isBuyer) return null;
+    if (!(ORDER_TRANSITIONS[o.status] ?? []).includes(status)) {
+      throw new OrderError(
+        `An order that is ${o.status.replace("_", " ")} cannot be moved to ${status.replace("_", " ")}.`,
+        409,
+      );
+    }
+    if (!isAdmin && !isSeller) {
+      // Buyer: may only cancel, and only before the seller starts work.
+      if (status !== "cancelled" || o.status === "in_progress") {
+        throw new OrderError("Only the seller can update this order.", 403);
+      }
+    }
+  }
 
   if (!isDbEnabled()) {
     const o = demoStore().orders.find((x) => x.id === id || x.reference === id);
@@ -432,7 +511,9 @@ export async function updateOrderStatus(
       .update(orders)
       .set({ status, updatedAt: now })
       .where(eq(orders.id, id));
-    const rows = await dbOrdersWhere(eq(orders.id, id));
+    // Read back without the market filter: the write already happened, so the
+    // caller must get the row (and the buyer their notification) regardless.
+    const rows = await dbOrdersWhere(eq(orders.id, id), { anyMarket: true });
     view = rows[0] ?? null;
   }
 
@@ -440,6 +521,7 @@ export async function updateOrderStatus(
     const contacts = isDbEnabled() ? await sellerContactForOrder(view.id) : {};
     void notify(
       orderStatusChangedEvent({
+        countryCode: view.countryCode,
         reference: view.reference,
         subject: view.title,
         quantity: view.quantity,

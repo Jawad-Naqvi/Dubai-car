@@ -177,6 +177,7 @@ function rowToView(r: DbRow): MockListing {
     bulkMinQty: l.bulkMinQty ?? 2,
     stockQty: l.stockQty ?? 1,
     isNew: l.condition === "New",
+    lifecycle: l.status,
     status: (l.status === "reserved" || l.status === "sold"
       ? l.status
       : "active") as MockListing["status"],
@@ -717,16 +718,62 @@ async function runGetListingById(id: string): Promise<MockListing | null> {
   return rows[0] ? rowToView(rows[0]) : null;
 }
 
-export async function getListingsByIds(ids: string[]): Promise<MockListing[]> {
+/**
+ * Listings by id, restricted to ONE market (the active one unless given).
+ *
+ * Saved cars, the compare tray and conversation titles all resolve ids through
+ * here. Without the market filter an id saved in the UAE renders in India with
+ * its AED number formatted as rupees.
+ */
+export async function getListingsByIds(
+  ids: string[],
+  opts: { countryCode?: string | null } = {},
+): Promise<MockListing[]> {
   if (ids.length === 0) return [];
+  // `null` = explicitly unscoped (server-internal callers that format per row).
+  const market =
+    opts.countryCode === null
+      ? null
+      : (opts.countryCode ?? (await getActiveMarketCode()));
+  const inMarket = (l: MockListing | null | undefined): l is MockListing =>
+    !!l && (market === null || (l.countryCode ?? "AE") === market);
   if (!isDbEnabled()) {
     const universe = [...demoStore().newListings, ...mockListings];
-    return ids
-      .map((id) => universe.find((l) => l.id === id))
-      .filter(Boolean) as MockListing[];
+    return ids.map((id) => universe.find((l) => l.id === id)).filter(inMarket);
   }
-  const byId = await Promise.all(ids.map((id) => getListingById(id)));
-  return byId.filter(Boolean) as MockListing[];
+  const byId = await Promise.all(ids.slice(0, 100).map((id) => getListingById(id)));
+  return byId.filter(inMarket);
+}
+
+/**
+ * Whether a listing may be shown to the public. Drafts, listings awaiting
+ * moderation, rejected and archived ones are visible only to their owner and
+ * to admins — the detail page used to render ANY status for anyone holding
+ * the id, which exposed unmoderated and rejected adverts.
+ */
+export function isPublicListing(l: Pick<MockListing, "lifecycle">): boolean {
+  return (
+    !l.lifecycle ||
+    l.lifecycle === "active" ||
+    l.lifecycle === "reserved" ||
+    l.lifecycle === "sold"
+  );
+}
+
+/**
+ * The market a listing belongs to, or null when it does not exist. Write paths
+ * (enquire, order, quote, save, compare, report) use this to refuse acting on
+ * another market's inventory.
+ */
+export async function getListingCountry(id: string): Promise<string | null> {
+  const l = await getListingById(id).catch(() => null);
+  return l ? (l.countryCode ?? "AE") : null;
+}
+
+/** True when the listing exists and belongs to the request's active market. */
+export async function isListingInActiveMarket(id: string): Promise<boolean> {
+  const country = await getListingCountry(id);
+  return country !== null && country === (await getActiveMarketCode());
 }
 
 const cachedMedia = unstable_cache(
@@ -754,9 +801,12 @@ export async function getSimilarListings(
   listing: MockListing,
   limit = 4,
 ): Promise<MockListing[]> {
+  // Similar cars come from the LISTING's market, not the viewer's cookie.
+  const countryCode = listing.countryCode ?? "AE";
   const res = await searchListings({
     make: [listing.make],
     perPage: limit + 1,
+    countryCode,
   });
   const same = res.items.filter((l) => l.id !== listing.id);
   if (same.length >= limit) return same.slice(0, limit);
@@ -764,6 +814,7 @@ export async function getSimilarListings(
   const more = await searchListings({
     bodyType: [listing.bodyType],
     perPage: limit + 4,
+    countryCode,
   });
   const merged = [...same];
   for (const m of more.items) {

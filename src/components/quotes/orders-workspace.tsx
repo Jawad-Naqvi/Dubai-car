@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useRouter, Link } from "@/i18n/routing";
-import { formatAED, cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { useMoney } from "@/components/market/market-provider";
 import { Button } from "@/components/ui/button";
 import { OrderStatusBadge } from "./quote-status-badge";
 import type { OrderView, OrderStatus } from "@/lib/data/orders";
@@ -46,6 +47,7 @@ export function OrdersWorkspace({
   audience: "buyer" | "seller";
 }) {
   const router = useRouter();
+  const money = useMoney();
   const [orders, setOrders] = useState(initial);
   const [filter, setFilter] = useState<string>("open");
   const [busy, setBusy] = useState<string | null>(null);
@@ -160,11 +162,11 @@ export function OrdersWorkspace({
 
               <div className="text-right flex-shrink-0">
                 <div className="text-base font-bold text-[#141414]">
-                  {formatAED(o.totalAED)}
+                  {money(o.totalAED)}
                 </div>
                 {o.quantity > 1 && (
                   <div className="text-[10px] text-muted">
-                    {formatAED(o.unitPriceAED)} / unit
+                    {money(o.unitPriceAED)} / unit
                   </div>
                 )}
               </div>

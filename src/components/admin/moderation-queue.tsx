@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatAED } from "@/lib/utils";
+import { formatMoneyFor, getMarket } from "@/lib/market";
 import type { ModerationItem } from "@/lib/data/admin";
 import { CheckCircle2, XCircle, Eye, Inbox } from "lucide-react";
 
@@ -56,7 +56,7 @@ export function ModerationQueue({ items }: { items: ModerationItem[] }) {
             busy === l.id ? "opacity-50" : ""
           }`}
         >
-          <div className="grid grid-cols-[160px_1fr]">
+          <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr]">
             <div className="bg-[#F4F4F6]">
               <div className="relative aspect-square">
                 <Image src={l.imageUrl} alt="" fill sizes="160px" className="object-cover" />
@@ -89,16 +89,24 @@ export function ModerationQueue({ items }: { items: ModerationItem[] }) {
                 <div className="min-w-0">
                   <h3 className="font-semibold text-xs truncate text-[#141414]">{l.title}</h3>
                   <div className="text-xs text-muted">
-                    DXB-{l.id} · {l.dealerName}
+                    {getMarket(l.countryCode).refPrefix}-{l.id} · {l.dealerName}
                   </div>
                 </div>
-                <Badge tone="reserved">PENDING</Badge>
+                <div className="flex flex-shrink-0 items-center gap-1.5">
+                  <span
+                    className="text-[10px] font-semibold text-secondary"
+                    title={getMarket(l.countryCode).name}
+                  >
+                    {getMarket(l.countryCode).flag} {getMarket(l.countryCode).shortName}
+                  </span>
+                  <Badge tone="reserved">PENDING</Badge>
+                </div>
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
                 <div>
                   <span className="text-muted">Price · </span>
-                  <span className="font-semibold">{formatAED(l.priceAED)}</span>
+                  <span className="font-semibold">{formatMoneyFor(l.priceAED, l.countryCode)}</span>
                 </div>
                 <div>
                   <span className="text-muted">Spec · </span>
@@ -106,10 +114,12 @@ export function ModerationQueue({ items }: { items: ModerationItem[] }) {
                 </div>
                 <div>
                   <span className="text-muted">KMs · </span>
-                  <span>{l.kms.toLocaleString()}</span>
+                  <span>{l.kms.toLocaleString("en-US")}</span>
                 </div>
                 <div>
-                  <span className="text-muted">Emirate · </span>
+                  <span className="text-muted">
+                    {getMarket(l.countryCode).regionLabel} ·{" "}
+                  </span>
                   <span>{l.emirate}</span>
                 </div>
               </div>

@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Modal } from "@/components/ui/modal";
 import { subscriptionTiers } from "@/lib/brand";
-import { formatAED } from "@/lib/utils";
+import { useMarket, useMoney } from "@/components/market/market-provider";
+import type { Market } from "@/lib/market";
 import { Check, Loader2, CreditCard } from "lucide-react";
 
 export function PlanManager({
@@ -22,10 +23,17 @@ export function PlanManager({
   listingQuota: number;
   gatewayEnabled: boolean;
 }) {
+  const active = subscriptionTiers.find((t) => t.id === currentTier);
   const router = useRouter();
+  const market = useMarket();
+  const money = useMoney();
+  // The tier table carries AED list prices only; the amount shown must be the
+  // ACTIVE market's plan price in its own currency.
+  const priceOf = (t: { id: string; monthlyAED: number }) =>
+    market.planPrices[t.id as keyof Market["planPrices"]] ?? t.monthlyAED;
+  const activePrice = active ? priceOf(active) : 0;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const active = subscriptionTiers.find((t) => t.id === currentTier);
 
   const choose = async (tierId: string) => {
     setBusy(tierId);
@@ -59,7 +67,7 @@ export function PlanManager({
         <div className="mt-4 flex items-baseline gap-3 flex-wrap">
           <span className="text-base font-bold">{active?.name ?? "Free"}</span>
           <span className="text-muted">
-            {active?.monthlyAED ? `${formatAED(active.monthlyAED)} / month` : "Free"}
+            {activePrice ? `${money(activePrice)} / month` : "Free"}
           </span>
           <Badge tone="verified">ACTIVE</Badge>
         </div>
@@ -83,7 +91,8 @@ export function PlanManager({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {subscriptionTiers.map((t) => {
             const isCurrent = t.id === currentTier;
-            const locked = t.monthlyAED > 0 && !gatewayEnabled;
+            const tierPrice = priceOf(t);
+            const locked = tierPrice > 0 && !gatewayEnabled;
             return (
               <div
                 key={t.id}
@@ -96,8 +105,8 @@ export function PlanManager({
                   {t.recommended && <Badge tone="featured">POPULAR</Badge>}
                 </div>
                 <div className="mt-1 text-lg font-bold text-[#141414]">
-                  {t.monthlyAED ? formatAED(t.monthlyAED) : "Free"}
-                  {t.monthlyAED > 0 && (
+                  {tierPrice ? money(tierPrice) : "Free"}
+                  {tierPrice > 0 && (
                     <span className="text-[10px] text-muted font-normal"> /mo</span>
                   )}
                 </div>

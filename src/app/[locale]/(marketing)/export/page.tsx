@@ -5,7 +5,9 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { BentoCard, BentoTitle, BentoDesc } from "@/components/marketing/bento-card";
 import { RadialGlow, StarField } from "@/components/marketing/radial-glow";
 import { ListingCard } from "@/components/listings/listing-card";
+import { notFound } from "next/navigation";
 import { searchListings } from "@/lib/data/listings";
+import { getActiveMarket } from "@/lib/market-active";
 import {
   Ship,
   FileText,
@@ -44,6 +46,8 @@ export default async function ExportPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  // Export is not offered in every market (see also ./layout.tsx).
+  if (!(await getActiveMarket()).features.export) notFound();
   const t = await getTranslations("export");
 
   const exportListings = (

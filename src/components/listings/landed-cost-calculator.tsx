@@ -15,6 +15,7 @@ import {
   Ship,
   Calculator,
 } from "lucide-react";
+import { useMarket } from "@/components/market/market-provider";
 
 /**
  * "What will this actually cost me at home?"
@@ -48,6 +49,9 @@ export function LandedCostCalculator({
   vehicleAED: number;
   className?: string;
 }) {
+  // Export from the UAE only — the figures below are AED and assume a UAE
+  // origin, so markets without the export product render nothing.
+  const exportEnabled = useMarket().features.export;
   const destinations = useMemo(() => supportedDestinations(), []);
   const [dest, setDest] = useState("");
   const [mode, setMode] = useState<(typeof MODES)[number]["value"]>("roro");
@@ -67,6 +71,8 @@ export function LandedCostCalculator({
   }, [dest, vehicleAED, freightAED, includeInspection]);
 
   const conf = result ? CONFIDENCE_COPY[result.confidence] : null;
+
+  if (!exportEnabled) return null;
 
   return (
     <section

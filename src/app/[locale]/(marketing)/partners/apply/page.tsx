@@ -1,4 +1,6 @@
 import { setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { getActiveMarket } from "@/lib/market-active";
 import { PartnerApplyForm } from "@/components/freight/partner-apply-form";
 import { getDestinationCountries } from "@/lib/data/countries";
 import { Ship, ShieldCheck, Globe2, Handshake } from "lucide-react";
@@ -17,6 +19,8 @@ export default async function PartnerApplyPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  // Freight partners serve the export workflow, which is per-market.
+  if (!(await getActiveMarket()).features.export) notFound();
   const destinations = await getDestinationCountries();
 
   const points = [

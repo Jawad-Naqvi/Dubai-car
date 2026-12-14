@@ -9,6 +9,7 @@ import { whatsappLink } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { SendMessageButton } from "./send-message-button";
 import { LeadForm } from "./lead-form";
+import { useMarket } from "@/components/market/market-provider";
 
 interface ContactPaywallProps {
   listingId: string;
@@ -34,7 +35,7 @@ function ContactLinks({
       {dealerPhone && (
         <a
           href={`tel:+${dealerPhone.replace(/^\+/, "")}`}
-          className="flex items-center justify-center gap-1.5 h-9 rounded-full bg-[#141414] text-white text-xs font-semibold hover:bg-[#141414]/90 transition-colors w-full"
+          className="flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#141414] text-white text-xs font-semibold hover:bg-[#141414]/90 transition-colors w-full"
         >
           <Phone className="h-3 w-3" />
           Call seller
@@ -45,7 +46,7 @@ function ContactLinks({
           href={whatsappLink(dealerWhatsapp, whatsappMsg)}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-center gap-1.5 h-9 rounded-full bg-[#1A7A4A] text-white text-xs font-semibold hover:bg-[#15633C] transition-colors w-full"
+          className="flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#1A7A4A] text-white text-xs font-semibold hover:bg-[#15633C] transition-colors w-full"
         >
           <MessageCircle className="h-3 w-3" />
           WhatsApp seller
@@ -76,7 +77,8 @@ export function ContactPaywall({
 }: ContactPaywallProps) {
   const [revealed, setRevealed] = useState(false);
   const locale = useLocale();
-  const whatsappMsg = `Hi, I'm interested in the ${listingTitle} (DXB-${listingId}).`;
+  const refPrefix = useMarket().refPrefix;
+  const whatsappMsg = `Hi, I'm interested in the ${listingTitle} (${refPrefix}-${listingId}).`;
 
   return (
     <div className={cn("space-y-2", className)}>

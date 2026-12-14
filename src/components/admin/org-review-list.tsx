@@ -1,5 +1,6 @@
 "use client";
 
+import { stableDate } from "@/components/ui/local-time";
 import { useState } from "react";
 import { useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
@@ -107,7 +108,7 @@ export function OrgReviewList({ orgs }: { orgs: OrgRow[] }) {
                     <p className="text-[10px] text-muted">
                       {org.type} · {org.countryCode}
                       {org.submittedAt
-                        ? ` · submitted ${new Date(org.submittedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+                        ? ` · submitted ${stableDate(org.submittedAt, { year: false })}`
                         : ""}
                     </p>
                     <button

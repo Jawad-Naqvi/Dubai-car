@@ -20,11 +20,15 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-const stepsFor = (brandName: string) => [
+const stepsFor = (brandName: string, isUAE: boolean) => [
   { icon: Camera, title: "Add photos & details", desc: "Take 6+ photos. Fill make, model, year, kms, condition." },
-  { icon: Sparkles, title: "We suggest a price", desc: "Our AI valuation shows a fair market range based on similar listings." },
+  isUAE
+    ? { icon: Sparkles, title: "We suggest a price", desc: "Our AI valuation shows a fair market range based on similar listings." }
+    : { icon: Sparkles, title: "Set your price", desc: "Check similar cars listed in your city and set a fair asking price." },
   { icon: Upload, title: "Publish", desc: `Listing goes live across ${brandName} search + email alerts.` },
-  { icon: FileSignature, title: "Sell or export", desc: "Receive WhatsApp leads. Close the deal or pass to an exporter." },
+  isUAE
+    ? { icon: FileSignature, title: "Sell or export", desc: "Receive WhatsApp leads. Close the deal or pass to an exporter." }
+    : { icon: FileSignature, title: "Sell", desc: "Hear from interested buyers, agree a price and complete the RC transfer." },
 ];
 
 export default async function SellPage({
@@ -38,7 +42,12 @@ export default async function SellPage({
   // ("19 days", "2M+ buyers") aren't claims we can make there yet.
   const market = await getActiveMarket();
   const isUAE = market.code === "AE";
-  const steps = stepsFor(market.brandName);
+  const steps = stepsFor(market.brandName, isUAE);
+  const stats = [
+    { label: "19 days", desc: "Average time to sell" },
+    { label: "Free", desc: "First 3 listings" },
+    { label: "2M+", desc: "Active buyers" },
+  ].filter((s) => isUAE || s.label === "Free");
 
   return (
     <>
@@ -73,13 +82,15 @@ export default async function SellPage({
                       <ArrowRight className="h-4 w-4 rtl-flip" />
                     </Link>
                   </Button>
-                  <Button asChild variant="ghost" size="xl">
-                    <Link href="/valuation">Get a free valuation</Link>
-                  </Button>
+                  {market.features.valuation && (
+                    <Button asChild variant="ghost" size="xl">
+                      <Link href="/valuation">Get a free valuation</Link>
+                    </Button>
+                  )}
                 </div>
 
                 <p className="mt-4 text-xs text-secondary">
-                  Run a yard or dealership?{" "}
+                  {isUAE ? "Run a yard or dealership?" : "Run a dealership?"}{" "}
                   <Link
                     href="/sell/become-seller"
                     className="font-semibold text-[#141414] underline underline-offset-2 hover:text-[#6B21A8]"
@@ -90,11 +101,7 @@ export default async function SellPage({
                 </p>
 
                 <div className="mt-10 flex flex-wrap gap-6">
-                  {[
-                    { label: "19 days", desc: "Average time to sell" },
-                    { label: "Free", desc: "First 3 listings" },
-                    { label: "2M+", desc: "Active buyers" },
-                  ].map((s) => (
+                  {stats.map((s) => (
                     <div key={s.label}>
                       <div className="text-2xl font-extrabold tracking-tight text-[#141414]">
                         {s.label}
@@ -146,30 +153,36 @@ export default async function SellPage({
             <BentoCard variant="gold" className="col-span-12 md:col-span-7 row-span-2">
               <Wallet className="h-7 w-7 text-white mb-5" />
               <BentoTitle className="text-white">
-                Fair valuations powered by 26,000+ active listings.
+                {isUAE
+                  ? "Fair valuations powered by 26,000+ active listings."
+                  : "Price it right from the start."}
               </BentoTitle>
               <p className="mt-4 text-white/80 max-w-md">
-                We compare your car against every similar model on the market
-                right now — and show you the price range that gets a deal closed
-                quickly.
+                {isUAE
+                  ? "We compare your car against every similar model on the market right now — and show you the price range that gets a deal closed quickly."
+                  : "Browse similar cars on the marketplace before you list, so your asking price is in line with what buyers are seeing."}
               </p>
             </BentoCard>
             <BentoCard variant="dark" className="col-span-12 md:col-span-5">
               <Users className="h-7 w-7 text-[#8136B2] mb-4" />
               <BentoTitle className="text-sm">
-                Direct WhatsApp leads — no spam.
+                {isUAE ? "Direct WhatsApp leads — no spam." : "Buyers contact you directly."}
               </BentoTitle>
               <BentoDesc className="text-sm mt-2">
-                Only serious buyers can unlock your phone. Lead fees deter spam.
+                {isUAE
+                  ? "Only serious buyers can unlock your phone. Lead fees deter spam."
+                  : "Enquiries from interested buyers come straight to you — no middlemen."}
               </BentoDesc>
             </BentoCard>
             <BentoCard variant="emerald" className="col-span-12 md:col-span-5">
               <Clock className="h-7 w-7 text-[#8136B2] mb-4" />
               <BentoTitle className="text-sm">
-                Most cars sell within 19 days.
+                {isUAE ? "Most cars sell within 19 days." : "Stand out with a featured listing."}
               </BentoTitle>
               <p className="mt-2 text-sm text-secondary">
-                Featured listings sell 2.3× faster than standard.
+                {isUAE
+                  ? "Featured listings sell 2.3× faster than standard."
+                  : "Featured listings get more prominent placement in search results."}
               </p>
             </BentoCard>
           </div>

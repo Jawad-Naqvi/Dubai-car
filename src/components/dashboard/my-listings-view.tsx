@@ -3,7 +3,8 @@ import { Link } from "@/i18n/routing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SellerListingActions } from "@/components/dashboard/seller-listing-actions";
-import { formatAED, formatKm } from "@/lib/utils";
+import { formatKm } from "@/lib/utils";
+import { formatMoney, type Market } from "@/lib/market";
 import type { InventoryRow } from "@/lib/data/dashboard";
 import type { ListingActivity } from "@/lib/data/listing-activity";
 import { ListingActivityStrip } from "./listing-activity-strip";
@@ -48,9 +49,12 @@ const EDITABLE = new Set(["active", "pending_review", "rejected", "draft"]);
  */
 export function MyListingsView({
   rows,
+  market,
   activity = {},
 }: {
   rows: InventoryRow[];
+  /** Active market — these rows are already scoped to it. */
+  market: Market;
   activity?: Record<string, ListingActivity>;
 }) {
   if (rows.length === 0) {
@@ -83,11 +87,11 @@ export function MyListingsView({
     (a, b) => Number(b.status === "draft") - Number(a.status === "draft"),
   );
   const stats = [
-    { icon: Eye, label: "Total views", value: totalViews.toLocaleString() },
-    { icon: MessageCircle, label: "Total inquiries", value: totalInquiries.toLocaleString() },
+    { icon: Eye, label: "Total views", value: totalViews.toLocaleString("en-US") },
+    { icon: MessageCircle, label: "Total inquiries", value: totalInquiries.toLocaleString("en-US") },
     draftCount > 0
-      ? { icon: PenLine, label: "Drafts", value: draftCount.toLocaleString() }
-      : { icon: Tag, label: "Live listings", value: liveCount.toLocaleString() },
+      ? { icon: PenLine, label: "Drafts", value: draftCount.toLocaleString("en-US") }
+      : { icon: Tag, label: "Live listings", value: liveCount.toLocaleString("en-US") },
   ];
 
   return (
@@ -129,7 +133,7 @@ export function MyListingsView({
                   {statusBadge(l.status)}
                 </div>
                 <div className="mt-1 text-base font-bold text-[#141414]">
-                  {formatAED(l.priceAED)}
+                  {formatMoney(l.priceAED, market)}
                 </div>
                 <div className="mt-1 text-xs text-muted">
                   {l.year} · {formatKm(l.kms)} · {l.emirate}
@@ -149,7 +153,7 @@ export function MyListingsView({
               <div className="flex items-center gap-3 flex-shrink-0 text-xs text-secondary">
                 <span className="flex items-center gap-1">
                   <Eye className="h-3.5 w-3.5 text-muted" />
-                  {l.viewCount.toLocaleString()}
+                  {l.viewCount.toLocaleString("en-US")}
                 </span>
                 <span className="flex items-center gap-1">
                   <MessageCircle className="h-3.5 w-3.5 text-muted" />

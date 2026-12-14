@@ -9,6 +9,7 @@ import { getEffectiveDealer, getOrSyncUser } from "./users";
 import { bust } from "./revalidate";
 import { subscriptionTiers } from "@/lib/brand";
 import { computeListingFee } from "./listing-fee";
+import { getMarket } from "@/lib/market";
 
 export interface InvoiceView {
   id: string;
@@ -45,6 +46,20 @@ const TIER_PRICE_ENV: Record<string, string> = {
 };
 
 /**
+ * Stripe Price env var for a tier IN A MARKET. Each market bills in its own
+ * currency, so each needs its own recurring Prices in Stripe:
+ *   UAE   STRIPE_PRICE_SILVER / _GOLD / _PLATINUM          (AED prices)
+ *   India STRIPE_PRICE_SILVER_IN / _GOLD_IN / _PLATINUM_IN (INR prices)
+ * There is deliberately NO fallback from India to the UAE price: that would
+ * charge an Indian dealer in dirhams.
+ */
+function tierPriceEnv(tierId: string, countryCode: string): string | undefined {
+  const base = TIER_PRICE_ENV[tierId];
+  if (!base) return undefined;
+  return countryCode === "AE" ? base : `${base}_${countryCode}`;
+}
+
+/**
  * Start (or resume) a plan change. Free tier applies immediately — no charge,
  * no gateway needed. Paid tiers create a real Stripe Checkout session and
  * return its redirect URL; the subscription only actually activates once the
@@ -65,7 +80,8 @@ export async function startCheckout(
   const dealer = await getEffectiveDealer();
   if (!dealer) throw new Error("No dealer account found.");
 
-  if (tier.monthlyAED === 0) {
+  const market = getMarket(dealer.countryCode);
+  if (market.planPrices[tier.id] === 0) {
     await db
       .update(dealers)
       .set({ subscriptionTier: "free", pendingTier: null })
@@ -84,11 +100,11 @@ export async function startCheckout(
       "Payments aren't configured yet — add a live STRIPE_SECRET_KEY to enable plan upgrades.",
     );
   }
-  const priceEnvVar = TIER_PRICE_ENV[tierId];
+  const priceEnvVar = tierPriceEnv(tierId, market.code);
   const priceId = priceEnvVar ? process.env[priceEnvVar] : undefined;
   if (!priceId) {
     throw new Error(
-      `Stripe price for "${tier.name}" isn't set up yet (missing ${priceEnvVar}).`,
+      `Plan upgrades aren't available in ${market.name} yet — the ${market.currency} price for "${tier.name}" isn't set up (missing ${priceEnvVar}).`,
     );
   }
 
@@ -115,8 +131,10 @@ export async function startCheckout(
     line_items: [{ price: priceId, quantity: 1 }],
     success_url: `${appUrl()}/dashboard/billing?checkout=success`,
     cancel_url: `${appUrl()}/dashboard/billing?checkout=cancelled`,
-    metadata: { dealerId: dealer.id, tier: tierId },
-    subscription_data: { metadata: { dealerId: dealer.id, tier: tierId } },
+    metadata: { dealerId: dealer.id, tier: tierId, market: market.code },
+    subscription_data: {
+      metadata: { dealerId: dealer.id, tier: tierId, market: market.code },
+    },
   });
 
   await db
@@ -154,6 +172,7 @@ export async function startListingFeeCheckout(
       make: listings.make,
       model: listings.model,
       year: listings.year,
+      countryCode: listings.countryCode,
     })
     .from(listings)
     .where(eq(listings.id, listingId))
@@ -162,7 +181,12 @@ export async function startListingFeeCheckout(
   if (!listing) throw new Error("Listing not found.");
   if (listing.sellerId !== user.id) throw new Error("Not your listing.");
 
-  const feeAED = computeListingFee(listing.priceAED);
+  if (listing.status !== "draft") {
+    throw new Error("This listing has no fee due.");
+  }
+  // Charged in the listing's own market currency (AED for UAE, INR for India).
+  const feeMarket = getMarket(listing.countryCode);
+  const feeAED = computeListingFee(listing.priceAED, feeMarket.code);
   const stripe = stripeClient();
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -170,18 +194,22 @@ export async function startListingFeeCheckout(
     line_items: [
       {
         price_data: {
-          currency: "aed",
+          currency: feeMarket.currency.toLowerCase(),
           product_data: {
             name: `Listing fee — ${listing.year} ${listing.make} ${listing.model}`,
           },
-          unit_amount: feeAED * 100, // fils
+          unit_amount: feeAED * 100, // minor units (fils / paise)
         },
         quantity: 1,
       },
     ],
     success_url: `${appUrl()}/dashboard/my-listings?fee=paid`,
     cancel_url: `${appUrl()}/dashboard/my-listings?fee=cancelled`,
-    metadata: { type: "listing_fee", listingId: listing.id },
+    metadata: {
+      type: "listing_fee",
+      listingId: listing.id,
+      market: feeMarket.code,
+    },
   });
   if (!session.url) throw new Error("Could not start checkout session.");
   return { ok: true, url: session.url };

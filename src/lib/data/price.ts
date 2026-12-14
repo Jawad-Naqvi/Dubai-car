@@ -5,6 +5,7 @@ import { listings, priceHistory } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
 import { bust } from "./revalidate";
 import { dealRatingFromDb } from "./deal-rating";
+import { formatMoneyFor, getMarket } from "@/lib/market";
 
 export interface PricePoint {
   oldPrice: number;
@@ -22,7 +23,7 @@ export async function updateListingPrice(
   newPrice: number,
 ): Promise<{ ok: boolean; oldPrice?: number; newPrice?: number; error?: string }> {
   if (!isDbEnabled()) return { ok: false, error: "Database not configured" };
-  if (!Number.isFinite(newPrice) || newPrice < 1000 || newPrice > 50_000_000) {
+  if (!Number.isFinite(newPrice) || newPrice <= 0 || newPrice > 1_000_000_000) {
     return { ok: false, error: "Price out of range" };
   }
   const [current] = await db
@@ -30,11 +31,19 @@ export async function updateListingPrice(
       price: listings.priceAED,
       make: listings.make,
       model: listings.model,
+      countryCode: listings.countryCode,
     })
     .from(listings)
     .where(eq(listings.id, listingId))
     .limit(1);
   if (!current) return { ok: false, error: "Listing not found" };
+  const floor = getMarket(current.countryCode).minListingPrice;
+  if (newPrice < floor) {
+    return {
+      ok: false,
+      error: `Price out of range — the minimum is ${formatMoneyFor(floor, current.countryCode)}.`,
+    };
+  }
   const oldPrice = current.price;
   if (oldPrice === newPrice) return { ok: true, oldPrice, newPrice };
 
@@ -47,6 +56,7 @@ export async function updateListingPrice(
     current.model,
     newPrice,
     listingId,
+    current.countryCode,
   );
   await db
     .update(listings)

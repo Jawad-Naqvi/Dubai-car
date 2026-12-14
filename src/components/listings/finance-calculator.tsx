@@ -1,5 +1,6 @@
 "use client";
 
+import { Link } from "@/i18n/routing";
 import { useState } from "react";
 import { Calculator } from "lucide-react";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -107,7 +108,7 @@ export function FinanceCalculator({
           </div>
 
           <Button variant="gold_outline" size="md" className="mt-3 w-full" asChild>
-            <a href="/finance">Get pre-approved</a>
+            <Link href="/finance">Get pre-approved</Link>
           </Button>
         </div>
       </div>

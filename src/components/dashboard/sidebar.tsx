@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
-import { brand } from "@/lib/brand";
+import { useMarket, useSelectMarket } from "@/components/market/market-provider";
+import { listMarkets } from "@/lib/market";
 import { GradientArt } from "@/components/marketing/gradient-art";
 import {
   LayoutDashboard,
@@ -45,6 +46,8 @@ interface NavItem {
 }
 interface NavGroup {
   heading?: string;
+  /** Only shown in markets that offer export / freight workflows. */
+  exportOnly?: boolean;
   items: NavItem[];
 }
 
@@ -105,6 +108,7 @@ const buyerNav: NavGroup[] = [
   },
   {
     heading: "Shipping",
+    exportOnly: true,
     items: [
       { href: "/dashboard/shipping", label: "Get quotes", icon: Ship },
       { href: "/dashboard/shipments", label: "Track shipments", icon: Package },
@@ -148,6 +152,7 @@ const b2bNav: NavGroup[] = [
   },
   {
     heading: "Export",
+    exportOnly: true,
     items: [
       { href: "/dashboard/inquiries", label: "Shipments", icon: Ship },
       { href: "/dashboard/documents", label: "Documents", icon: FileText },
@@ -209,7 +214,8 @@ export function DashboardSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const groups =
+  const market = useMarket();
+  const roleGroups =
     role === "admin"
       ? adminNav
       : role === "forwarder"
@@ -219,7 +225,37 @@ export function DashboardSidebar({
           : role === "b2b"
             ? b2bNav
             : dealerNav;
+  // Export / freight navigation only exists where the market offers it.
+  const groups = roleGroups.filter(
+    (g) => !g.exportOnly || market.features.export,
+  );
   const isAdmin = role === "admin";
+
+  // Read-only "which market am I in" badge — always visible next to the brand.
+  const selectMarket = useSelectMarket();
+  const otherMarket = listMarkets().find((m) => m.enabled && m.code !== market.code);
+  const badgeClass =
+    "inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/80 ring-1 ring-white/15 whitespace-nowrap";
+  // Everyone sees which market they are in. Only platform admins — who oversee
+  // both — can switch it from here; every other account is pinned to its own.
+  const marketBadge =
+    isAdmin && otherMarket ? (
+      <button
+        type="button"
+        onClick={() => selectMarket(otherMarket.code, "/admin")}
+        title={`Viewing ${market.name}. Switch to ${otherMarket.name}`}
+        className={`${badgeClass} hover:bg-white/20 transition-colors`}
+      >
+        <span aria-hidden>{market.flag}</span>
+        {market.shortName}
+        <span aria-hidden className="opacity-60">⇄</span>
+      </button>
+    ) : (
+      <span title={`Market: ${market.name}`} className={badgeClass}>
+        <span aria-hidden>{market.flag}</span>
+        {market.shortName}
+      </span>
+    );
 
   // Admin is a role on the normal session now, not a separate PIN login, so
   // leaving the admin area is just navigating away — there is no second
@@ -255,9 +291,14 @@ export function DashboardSidebar({
           className="relative flex items-center gap-2.5 p-5"
         >
           <div className="h-9 w-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center text-white font-black text-xs ring-1 ring-white/25">
-            DXB
+            {market.refPrefix}
           </div>
-          <span className="font-bold text-white">{brand.name}</span>
+          <span className="min-w-0">
+            <span className="block font-bold text-white truncate">
+              {market.brandName}
+            </span>
+            <span className="mt-1 block">{marketBadge}</span>
+          </span>
         </Link>
       </div>
 
@@ -274,7 +315,13 @@ export function DashboardSidebar({
                 </div>
               )}
               {group.items.map((item) => {
-                const isActive = pathname.endsWith(item.href);
+                // Highlight the section for nested pages too
+                // (/dashboard/inventory/bulk → Inventory). The two roots are
+                // exact-match only, or they would light up for everything.
+                const isRoot = item.href === "/dashboard" || item.href === "/admin";
+                const isActive =
+                  pathname.endsWith(item.href) ||
+                  (!isRoot && pathname.includes(`${item.href}/`));
                 return (
                   <Link
                     key={item.href}
@@ -355,10 +402,11 @@ export function DashboardSidebar({
           <Menu className="h-6 w-6" />
         </button>
         <div className="h-8 w-8 rounded-lg bg-white/15 flex items-center justify-center text-white font-black text-[10px] ring-1 ring-white/25">
-          DXB
+          {market.refPrefix}
         </div>
-        <span className="font-bold">{brand.name}</span>
-        <span className="ms-auto text-[10px] uppercase tracking-widest text-white/40">
+        <span className="font-bold truncate">{market.brandName}</span>
+        {marketBadge}
+        <span className="ms-auto text-[10px] uppercase tracking-widest text-white/40 truncate">
           {isAdmin ? "ADMIN" : ROLE_LABEL[role]}
         </span>
       </div>

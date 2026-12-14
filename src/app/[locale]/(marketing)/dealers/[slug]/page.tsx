@@ -2,8 +2,8 @@ import { setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Link } from "@/i18n/routing";
 import { getDealers, getDealerBySlug } from "@/lib/data/dealers";
-import { brand } from "@/lib/brand";
 import { getMarket } from "@/lib/market";
+import { getActiveMarketCode } from "@/lib/market-active";
 import { whatsappLink } from "@/lib/utils";
 import { searchListings, type SortKey } from "@/lib/data/listings";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,8 @@ export default async function DealerStorefront({
   const dealer = await getDealerBySlug(slug);
   if (!dealer) notFound();
   const dealerMarket = getMarket(dealer.countryCode);
+  // Market isolation: a storefront is only reachable from its own market.
+  if (dealerMarket.code !== (await getActiveMarketCode())) notFound();
 
   const sp = await searchParams;
   const q = first(sp.q)?.trim() || undefined;
@@ -140,25 +142,31 @@ export default async function DealerStorefront({
         {/* Contact actions — cars.com keeps phones top-right. Business buyers
             get a bulk-enquiry entry point that isn't tied to one listing. */}
         <div className="flex md:flex-col flex-wrap gap-2 flex-shrink-0 md:text-right md:w-56">
-          <Button asChild variant="gold" size="md">
-            <a href={`tel:${dealer.phone ?? brand.whatsapp}`}>
-              <Phone className="h-4 w-4" />
-              Call dealer
-            </a>
-          </Button>
-          <Button asChild variant="ghost" size="md">
-            <a
-              href={whatsappLink(
-                dealer.whatsapp ?? brand.whatsapp,
-                `Hi ${dealer.name}, I found your showroom on ${dealerMarket.brandName} and I'd like to know more about your inventory.`,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <MessageCircle className="h-4 w-4" />
-              WhatsApp
-            </a>
-          </Button>
+          {/* Only the dealer's own numbers — never a platform fallback number
+              (it would be the wrong country for other markets). */}
+          {dealer.phone && (
+            <Button asChild variant="gold" size="md">
+              <a href={`tel:${dealer.phone}`}>
+                <Phone className="h-4 w-4" />
+                Call dealer
+              </a>
+            </Button>
+          )}
+          {dealer.whatsapp && (
+            <Button asChild variant="ghost" size="md">
+              <a
+                href={whatsappLink(
+                  dealer.whatsapp,
+                  `Hi ${dealer.name}, I found your showroom on ${dealerMarket.brandName} and I'd like to know more about your inventory.`,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle className="h-4 w-4" />
+                WhatsApp
+              </a>
+            </Button>
+          )}
           <RequestQuoteButton
             dealerSlug={slug}
             dealerName={dealer.name}
@@ -242,7 +250,7 @@ export default async function DealerStorefront({
             <ShieldCheck className="h-4 w-4 text-[#137A43] flex-shrink-0" />
             <span>
               <span className="font-semibold text-[#141414]">Verified dealer.</span>{" "}
-              Trade license checked and approved by the {dealerMarket.brandName} team.
+              {dealerMarket.businessDocLabel} checked and approved by the {dealerMarket.brandName} team.
             </span>
           </p>
         )}

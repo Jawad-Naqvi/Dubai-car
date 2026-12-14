@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "@/i18n/routing";
-import { formatAED } from "@/lib/utils";
+import { useMarket, useMoney } from "@/components/market/market-provider";
 import { Button } from "@/components/ui/button";
 import { QuoteStatusBadge } from "./quote-status-badge";
 import type { QuoteView } from "@/lib/data/quotes";
@@ -65,6 +65,8 @@ export function QuotesWorkspace({
   audience: Audience;
 }) {
   const router = useRouter();
+  const market = useMarket();
+  const money = useMoney();
   const [quotes, setQuotes] = useState(initial);
   const [filter, setFilter] = useState<string>("open");
   const [activeId, setActiveId] = useState<string | null>(
@@ -231,12 +233,12 @@ export function QuotesWorkspace({
               <div className="text-right">
                 <div className="text-xl font-extrabold text-[#141414] leading-none">
                   {active.quotedTotalAED
-                    ? formatAED(active.quotedTotalAED)
+                    ? money(active.quotedTotalAED)
                     : "—"}
                 </div>
                 <div className="text-[11px] text-muted mt-1">
                   {active.quotedUnitPriceAED
-                    ? `${formatAED(active.quotedUnitPriceAED)} / unit`
+                    ? `${money(active.quotedUnitPriceAED)} / unit`
                     : "Awaiting pricing"}
                 </div>
               </div>
@@ -270,7 +272,7 @@ export function QuotesWorkspace({
                 </div>
                 <div className="mt-0.5 font-semibold text-[#141414] truncate flex items-center gap-1">
                   <MapPin className="h-3 w-3 text-muted" />
-                  {active.destinationCountry ?? "UAE"}
+                  {active.destinationCountry ?? market.shortName}
                 </div>
               </div>
               <div>
@@ -279,7 +281,7 @@ export function QuotesWorkspace({
                 </div>
                 <div className="mt-0.5 font-semibold text-[#141414]">
                   {active.targetUnitPriceAED
-                    ? formatAED(active.targetUnitPriceAED)
+                    ? money(active.targetUnitPriceAED)
                     : "—"}
                 </div>
               </div>
@@ -321,7 +323,7 @@ export function QuotesWorkspace({
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] uppercase tracking-wider text-muted mb-1">
-                        Unit price (AED) *
+                        Unit price ({market.currency}) *
                       </label>
                       <input
                         type="number"

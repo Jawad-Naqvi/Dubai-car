@@ -33,14 +33,14 @@ export default async function SettingsPage() {
             <User className="h-4 w-4 text-[#8136B2]" />
             <Eyebrow tone="gold">ACCOUNT</Eyebrow>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm [&>div]:min-w-0">
             <div>
               <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Name</div>
-              <div className="text-[#141414]">{user?.name ?? "—"}</div>
+              <div className="text-[#141414] break-words">{user?.name ?? "—"}</div>
             </div>
             <div>
               <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Email</div>
-              <div className="text-[#141414]">{user?.email ?? "Not signed in"}</div>
+              <div className="text-[#141414] break-all">{user?.email ?? "Not signed in"}</div>
             </div>
             <div>
               <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Role</div>

@@ -1,11 +1,13 @@
 "use client";
 
+import { Link } from "@/i18n/routing";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { emirates } from "@/lib/brand";
+import { getRegions } from "@/lib/regions";
+import { useMarket } from "@/components/market/market-provider";
 import type { DealerProfile } from "@/lib/data/dealer-profile";
 import { Loader2, BadgeCheck, Star } from "lucide-react";
 
@@ -15,6 +17,8 @@ const labelCls = "text-[11px] uppercase tracking-wider text-muted mb-1.5 block";
 
 export function ProfileForm({ profile }: { profile: DealerProfile }) {
   const router = useRouter();
+  const market = useMarket();
+  const regions = getRegions(market.code);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     businessName: profile.businessName,
@@ -80,14 +84,19 @@ export function ProfileForm({ profile }: { profile: DealerProfile }) {
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className={labelCls}>Emirate</label>
+            <label className={labelCls}>{market.regionLabel}</label>
             <select
               className={field}
               value={form.emirate}
               onChange={(e) => set("emirate", e.target.value)}
             >
-              {emirates.map((e) => (
-                <option key={e.id}>{e.en}</option>
+              {/* Keep a stored value that isn't in this market's list selectable
+                  instead of silently showing the first option. */}
+              {form.emirate && !regions.some((r) => r.en === form.emirate) && (
+                <option>{form.emirate}</option>
+              )}
+              {regions.map((r) => (
+                <option key={r.id}>{r.en}</option>
               ))}
             </select>
           </div>
@@ -106,7 +115,7 @@ export function ProfileForm({ profile }: { profile: DealerProfile }) {
               className={field}
               value={form.phone}
               onChange={(e) => set("phone", e.target.value)}
-              placeholder="+971 4 ..."
+              placeholder={`${market.dialCode} ...`}
             />
           </div>
           <div>
@@ -115,7 +124,7 @@ export function ProfileForm({ profile }: { profile: DealerProfile }) {
               className={field}
               value={form.whatsapp}
               onChange={(e) => set("whatsapp", e.target.value)}
-              placeholder="+971 5 ..."
+              placeholder={`${market.dialCode} ...`}
             />
           </div>
         </div>
@@ -164,14 +173,14 @@ export function ProfileForm({ profile }: { profile: DealerProfile }) {
         </div>
         <div className="rounded-2xl bg-white border border-[#E5E5EA] shadow-card p-4 text-[11px] text-muted">
           Your public storefront:{" "}
-          <a
+          <Link
             href={`/dealers/${profile.slug}`}
             target="_blank"
             rel="noreferrer"
             className="text-[#6B21A8] hover:underline break-all"
           >
             /dealers/{profile.slug}
-          </a>
+          </Link>
         </div>
       </div>
     </form>

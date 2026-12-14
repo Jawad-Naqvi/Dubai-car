@@ -4,12 +4,14 @@ import { notFound } from "next/navigation";
 import { Link } from "@/i18n/routing";
 import {
   getListingById,
+  isPublicListing,
   getSimilarListings,
   getListingMedia,
   incrementViewCount,
 } from "@/lib/data/listings";
 import { formatKm, monthlyEMI, cn } from "@/lib/utils";
 import { getMarket, formatMoney } from "@/lib/market";
+import { getActiveMarket } from "@/lib/market-active";
 import { MarketProvider } from "@/components/market/market-provider";
 import { ListingGallery } from "@/components/listings/listing-gallery";
 import { FinanceCalculator } from "@/components/listings/finance-calculator";
@@ -39,7 +41,7 @@ import {
   getListingActivity,
   type ListingActivity,
 } from "@/lib/data/listing-activity";
-import { getOrSyncUser } from "@/lib/data/users";
+import { getOrSyncUser, isAdminAllowed } from "@/lib/data/users";
 import {
   MapPin,
   BadgeCheck,
@@ -60,8 +62,14 @@ import {
   ChevronRight,
 } from "lucide-react";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://dxbmotors.ae";
+/** Public origin for canonical / OG URLs: the configured app URL, else the
+ *  origin of the market the listing belongs to. */
+function siteUrl(countryCode: string | null | undefined): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+    getMarket(countryCode).url
+  );
+}
 
 /** Human "days on market" signal from a listing's listed/created date. */
 function daysOnMarket(listedAt?: string): string | null {
@@ -81,11 +89,20 @@ export async function generateMetadata({
   params: Promise<{ locale: string; id: string; slug: string }>;
 }): Promise<Metadata> {
   const { locale, id, slug } = await params;
-  const listing = await getListingById(id);
-  if (!listing) return { title: "Car not found — DXB Motors" };
+  const [listing, activeMarket] = await Promise.all([
+    getListingById(id),
+    getActiveMarket(),
+  ]);
+  // A car from another market is "not found" here — markets never mix.
+  if (!listing || (listing.countryCode ?? "AE") !== activeMarket.code)
+    return { title: `Car not found — ${activeMarket.brandName}` };
 
+  const listingMarket = getMarket(listing.countryCode);
+  const SITE_URL = siteUrl(listing.countryCode);
+  // Regional spec (GCC / American / …) is a UAE-market concept only.
+  const specNote = listingMarket.code === "AE" ? ` · ${listing.regionalSpec} spec` : "";
   const title = `${listing.year} ${listing.make} ${listing.model}${listing.trim ? ` ${listing.trim}` : ""} for sale in ${listing.emirate} — ${formatMoney(listing.priceAED, getMarket(listing.countryCode))}`;
-  const description = `${listing.year} ${listing.make} ${listing.model} · ${formatKm(listing.kms, locale as "en" | "ar")} · ${listing.fuel} · ${listing.transmission} · ${listing.regionalSpec} spec. ${formatMoney(listing.priceAED, getMarket(listing.countryCode))} at ${listing.dealer.name}, ${listing.emirate}. View photos, specs and finance options on ${getMarket(listing.countryCode).brandName}.`;
+  const description = `${listing.year} ${listing.make} ${listing.model} · ${formatKm(listing.kms, locale as "en" | "ar")} · ${listing.fuel} · ${listing.transmission}${specNote}. ${formatMoney(listing.priceAED, getMarket(listing.countryCode))} at ${listing.dealer.name}, ${listing.emirate}. View photos, specs and finance options on ${getMarket(listing.countryCode).brandName}.`;
   const image = listing.imageUrl?.startsWith("http")
     ? listing.imageUrl
     : `${SITE_URL}${listing.imageUrl ?? ""}`;
@@ -129,6 +146,18 @@ export default async function ListingDetailPage({
   setRequestLocale(locale);
   const listing = await getListingById(id);
   if (!listing) notFound();
+  // Unpublished listings (draft / awaiting review / rejected / archived) are
+  // only visible to their owner and to admins.
+  if (!isPublicListing(listing)) {
+    const viewer = await getOrSyncUser().catch(() => null);
+    const allowed =
+      (await isAdminAllowed()) || (await ownsListing(listing.id, viewer?.id));
+    if (!allowed) notFound();
+  }
+  // Market isolation: a listing is only reachable from its own market, so an
+  // India visitor can't open a UAE car by URL (and vice versa).
+  const activeMarket = await getActiveMarket();
+  if ((listing.countryCode ?? "AE") !== activeMarket.code) notFound();
 
   const t = await getTranslations("listing");
   const [similar, media, inspection, history, priceHistory] = await Promise.all([
@@ -146,6 +175,8 @@ export default async function ListingDetailPage({
   const listingTitle = `${listing.year} ${listing.make} ${listing.model}`;
   const loc = locale as "en" | "ar";
   const listingMarket = getMarket(listing.countryCode);
+  // Export / freight tooling only exists in markets that have that product.
+  const hasExport = listingMarket.features.export;
   // Wholesale-only stock has no public retail price — the page leads with the
   // quote proposition instead of a price the buyer can't actually transact on.
   const quoteOnly = listing.saleMode === "quote_only";
@@ -171,7 +202,10 @@ export default async function ListingDetailPage({
     { icon: Gauge, label: t("km"), value: formatKm(listing.kms, loc) },
     { icon: Fuel, label: t("fuel"), value: listing.fuel },
     { icon: Settings2, label: t("transmission"), value: listing.transmission },
-    { icon: Globe, label: t("regionalSpec"), value: listing.regionalSpec },
+    // Regional spec (GCC / American / …) only means something in the UAE.
+    ...(listingMarket.code === "AE"
+      ? [{ icon: Globe, label: t("regionalSpec"), value: listing.regionalSpec }]
+      : []),
     { icon: Palette, label: t("color"), value: listing.exteriorColor },
     { icon: Car, label: t("bodyType"), value: listing.bodyType },
     { icon: Cog, label: "Status", value: listing.status.toUpperCase() },
@@ -250,7 +284,7 @@ export default async function ListingDetailPage({
             listingId={listing.id}
             badges={{
               featured: listing.isFeatured,
-              exportReady: listing.isExportReady,
+              exportReady: listing.isExportReady && hasExport,
               inspected: listing.isInspected,
               reserved: listing.status === "reserved",
             }}
@@ -316,7 +350,9 @@ export default async function ListingDetailPage({
 
               <div className="mt-3 pt-3 border-t border-[#E5E5EA] flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#63666A]">
                 {!listing.isNew && <span>{formatKm(listing.kms, loc)}</span>}
-                <span>{listing.regionalSpec} spec</span>
+                {listingMarket.code === "AE" && (
+                  <span>{listing.regionalSpec} spec</span>
+                )}
                 {(listing.stockQty ?? 1) > 1 && (
                   <span>{listing.stockQty} units in stock</span>
                 )}
@@ -349,7 +385,7 @@ export default async function ListingDetailPage({
                 exceed the car. Answering "what does this cost me at home?"
                 here is what keeps the deal on the platform instead of dying
                 in a WhatsApp thread. Shown for any priced car. */}
-            {!quoteOnly && (
+            {!quoteOnly && hasExport && (
               <LandedCostCalculator vehicleAED={listing.priceAED} />
             )}
 
@@ -505,7 +541,7 @@ export default async function ListingDetailPage({
             </div>
 
             {/* Export panel */}
-            {listing.isExportReady && (
+            {listing.isExportReady && hasExport && (
               <div className="rounded-lg bg-[#F3EDF9] border border-[#E5E5EA] p-4">
                 <div className="flex items-center gap-1.5">
                   <Ship className="h-3.5 w-3.5 text-[#8136B2]" />

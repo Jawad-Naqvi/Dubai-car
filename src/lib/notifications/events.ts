@@ -67,6 +67,9 @@ export interface RenderedNotification {
 
 export interface NotificationEvent {
   key: NotificationEventKey;
+  /** Market the underlying record belongs to. Stamped on the in-app
+   *  notification so each market's bell only shows its own activity. */
+  countryCode?: string;
   /** Recipient + rendered content per audience. Omit an audience to skip it. */
   to: Partial<Record<Audience, Recipient>>;
   render: Partial<Record<Audience, RenderedNotification>>;

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/routing";
 import { AlertTriangle, RotateCw } from "lucide-react";
 
 export default function MarketingError({
@@ -39,6 +40,9 @@ export default function MarketingError({
           >
             <RotateCw className="h-3.5 w-3.5" />
             {isChunk ? "Reload" : "Try again"}
+          </Button>
+          <Button asChild variant="ghost" size="md">
+            <Link href="/">Back to home</Link>
           </Button>
         </div>
       </div>

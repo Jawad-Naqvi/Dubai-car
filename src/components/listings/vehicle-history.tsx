@@ -1,3 +1,5 @@
+"use client";
+
 import {
   ShieldCheck,
   ShieldAlert,
@@ -11,6 +13,7 @@ import {
 } from "lucide-react";
 import type { VehicleHistoryReport } from "@/lib/vehicle-history";
 import { CollapsibleSection } from "./collapsible-section";
+import { useMarket } from "@/components/market/market-provider";
 
 const TITLE_LABEL: Record<string, string> = {
   clean: "Clean title",
@@ -53,6 +56,9 @@ function Row({
 
 /** Vehicle history panel for the listing detail page. */
 export function VehicleHistory({ report }: { report: VehicleHistoryReport }) {
+  // "GCC specification" is UAE vocabulary — other markets only show the row
+  // when the car is actually flagged as imported.
+  const isUAE = useMarket().code === "AE";
   const accidentValue =
     report.accidentsReported === null
       ? "Not reported"
@@ -131,11 +137,13 @@ export function VehicleHistory({ report }: { report: VehicleHistoryReport }) {
           }
           tone={report.odometerConsistent === false ? "warn" : report.odometerConsistent ? "good" : "neutral"}
         />
-        <Row
-          icon={Globe}
-          label="Import status"
-          value={IMPORT_LABEL[report.importStatus] ?? "Not reported"}
-        />
+        {(isUAE || report.importStatus === "imported") && (
+          <Row
+            icon={Globe}
+            label="Import status"
+            value={IMPORT_LABEL[report.importStatus] ?? "Not reported"}
+          />
+        )}
         {report.registeredEmirate && (
           <Row icon={MapPin} label="Registered in" value={report.registeredEmirate} />
         )}

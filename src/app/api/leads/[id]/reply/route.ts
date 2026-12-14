@@ -25,6 +25,9 @@ export async function POST(
 
   let senderRole: "buyer" | "dealer" | null = null;
   if (dealer && ownership.dealerId === dealer.id) senderRole = "dealer";
+  // A private seller replies on enquiries about their own car.
+  else if (user && ownership.sellerUserId && ownership.sellerUserId === user.id)
+    senderRole = "dealer";
   else if (user && ownership.buyerId === user.id) senderRole = "buyer";
   else if (admin || dashboardsOpen()) senderRole = dealer ? "dealer" : "buyer";
 

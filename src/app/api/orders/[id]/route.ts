@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { updateOrderStatus, type OrderStatus } from "@/lib/data/orders";
-import { getOrSyncUser } from "@/lib/data/users";
+import {
+  updateOrderStatus,
+  OrderError,
+  type OrderStatus,
+} from "@/lib/data/orders";
+import { getOrSyncUser, getCurrentDealer } from "@/lib/data/users";
 
 const ALLOWED: OrderStatus[] = [
   "pending",
@@ -27,16 +31,21 @@ export async function PATCH(
   if (!ALLOWED.includes(status)) {
     return NextResponse.json({ error: "Unknown status" }, { status: 400 });
   }
-  // Buyers may only cancel; sellers/admins drive the rest of the pipeline.
-  const isSeller = user.role === "dealer" || user.role === "admin";
-  if (!isSeller && status !== "cancelled") {
-    return NextResponse.json(
-      { error: "Only the seller can update this order." },
-      { status: 403 },
-    );
+  // Authorization is per ORDER (are you its buyer / seller?), not per role —
+  // see updateOrderStatus. Role alone used to let any dealer edit any order.
+  const dealer = await getCurrentDealer().catch(() => null);
+  try {
+    const order = await updateOrderStatus(id, status, {
+      userId: user.id,
+      role: user.role,
+      dealerId: dealer?.id,
+    });
+    if (!order) return new NextResponse("Not found", { status: 404 });
+    return NextResponse.json({ order });
+  } catch (e) {
+    if (e instanceof OrderError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    throw e;
   }
-
-  const order = await updateOrderStatus(id, status);
-  if (!order) return new NextResponse("Not found", { status: 404 });
-  return NextResponse.json({ order });
 }

@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { emirates } from "@/lib/brand";
+import { getRegions } from "@/lib/regions";
 import { Building2, Loader2, ShieldCheck } from "lucide-react";
 import { DocUpload } from "@/components/account/doc-upload";
+import { useMarket } from "@/components/market/market-provider";
+import { backUrlToSubmit, idDocCopy, idNumberError } from "@/components/account/id-doc";
 
 const inputCls =
   "w-full h-11 rounded-xl bg-white border border-[#E5E5EA] px-3.5 text-sm text-[#141414] placeholder:text-muted focus:outline-none focus:border-[#141414]/30 focus:ring-2 focus:ring-[#141414]/10";
@@ -19,6 +21,10 @@ const inputCls =
  */
 export function BecomeSellerForm() {
   const router = useRouter();
+  const market = useMarket();
+  const doc = idDocCopy(market);
+  const regions = getRegions(market.code);
+  const regionWord = market.regionLabel.toLowerCase();
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     businessName: "",
@@ -38,15 +44,32 @@ export function BecomeSellerForm() {
 
   const submit = async () => {
     if (!form.businessName.trim() || !form.emirate || !form.phone.trim()) {
-      toast.error("Business name, emirate, and phone are required.");
+      toast.error(`Business name, ${regionWord}, and phone are required.`);
       return;
     }
-    if (!form.emiratesIdNumber.trim() || !form.emiratesIdFrontUrl || !form.emiratesIdBackUrl) {
-      toast.error("Emirates ID number and both scans are required.");
+    // A region left over from another market must not be submitted.
+    if (!regions.some((r) => r.en === form.emirate)) {
+      toast.error(`Please select your ${regionWord}.`);
+      return;
+    }
+    if (doc.twoSided) {
+      if (!form.emiratesIdNumber.trim() || !form.emiratesIdFrontUrl || !form.emiratesIdBackUrl) {
+        toast.error(`${doc.label} number and both scans are required.`);
+        return;
+      }
+    } else {
+      if (!form.emiratesIdNumber.trim() || !form.emiratesIdFrontUrl) {
+        toast.error(`${doc.label} number and a scan are required.`);
+        return;
+      }
+    }
+    const idErr = idNumberError(market, form.emiratesIdNumber);
+    if (idErr) {
+      toast.error(idErr);
       return;
     }
     if (!form.tradeLicense.trim() || !form.tradeLicenseDocUrl) {
-      toast.error("Trade license number and document are required.");
+      toast.error(`${doc.businessLabel} number and document are required.`);
       return;
     }
     setBusy(true);
@@ -54,7 +77,14 @@ export function BecomeSellerForm() {
       const res = await fetch("/api/dealer/onboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          emiratesIdBackUrl: backUrlToSubmit(
+            market,
+            form.emiratesIdFrontUrl,
+            form.emiratesIdBackUrl,
+          ),
+        }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
@@ -82,7 +112,7 @@ export function BecomeSellerForm() {
         <div>
           <h2 className="text-base font-bold text-[#141414]">Set up your yard</h2>
           <p className="text-xs text-secondary">
-            Business details + Emirates ID and trade license for verification.
+            Business details + {doc.label} and {doc.businessLabelLower} for verification.
           </p>
         </div>
       </div>
@@ -95,20 +125,20 @@ export function BecomeSellerForm() {
           <input
             value={form.businessName}
             onChange={(e) => set("businessName")(e.target.value)}
-            placeholder="e.g. Al Quoz Auto Yard"
+            placeholder={doc.isUAE ? "e.g. Al Quoz Auto Yard" : "e.g. City Auto Yard"}
             className={inputCls}
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#141414] mb-1">Emirate *</label>
+          <label className="block text-xs font-medium text-[#141414] mb-1">{market.regionLabel} *</label>
           <select
             value={form.emirate}
             onChange={(e) => set("emirate")(e.target.value)}
             className={inputCls}
           >
-            <option value="">Select emirate</option>
-            {emirates.map((e) => (
+            <option value="">Select {regionWord}</option>
+            {regions.map((e) => (
               <option key={e.id} value={e.en}>
                 {e.en}
               </option>
@@ -121,7 +151,7 @@ export function BecomeSellerForm() {
           <input
             value={form.phone}
             onChange={(e) => set("phone")(e.target.value)}
-            placeholder="+971 50 000 0000"
+            placeholder={doc.isUAE ? "+971 50 000 0000" : `${market.dialCode} 98765 43210`}
             inputMode="tel"
             className={inputCls}
           />
@@ -147,7 +177,11 @@ export function BecomeSellerForm() {
           <input
             value={form.tagline}
             onChange={(e) => set("tagline")(e.target.value)}
-            placeholder="e.g. GCC-spec SUVs, export ready"
+            placeholder={
+              doc.isUAE
+                ? "e.g. GCC-spec SUVs, export ready"
+                : "e.g. Certified pre-owned hatchbacks and SUVs"
+            }
             className={inputCls}
           />
         </div>
@@ -163,39 +197,43 @@ export function BecomeSellerForm() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-[#141414] mb-1">
-              Emirates ID number *
+              {doc.label} number *
             </label>
             <input
               value={form.emiratesIdNumber}
               onChange={(e) => set("emiratesIdNumber")(e.target.value)}
-              placeholder="784-XXXX-XXXXXXX-X"
+              placeholder={doc.numberPlaceholder}
               className={inputCls}
             />
           </div>
           <div>
             <label className="block text-xs font-medium text-[#141414] mb-1">
-              Trade license #
+              {doc.businessNumberLabel}
             </label>
             <input
               value={form.tradeLicense}
               onChange={(e) => set("tradeLicense")(e.target.value)}
-              placeholder="e.g. DED-123456"
+              placeholder={doc.businessNumberPlaceholder}
               className={inputCls}
             />
           </div>
-          <DocUpload
-            label="Emirates ID — front"
-            value={form.emiratesIdFrontUrl}
-            onChange={set("emiratesIdFrontUrl")}
-          />
-          <DocUpload
-            label="Emirates ID — back"
-            value={form.emiratesIdBackUrl}
-            onChange={set("emiratesIdBackUrl")}
-          />
+          <div className={doc.twoSided ? undefined : "sm:col-span-2"}>
+            <DocUpload
+              label={doc.twoSided ? `${doc.label} — front` : doc.label}
+              value={form.emiratesIdFrontUrl}
+              onChange={set("emiratesIdFrontUrl")}
+            />
+          </div>
+          {doc.twoSided && (
+            <DocUpload
+              label={`${doc.label} — back`}
+              value={form.emiratesIdBackUrl}
+              onChange={set("emiratesIdBackUrl")}
+            />
+          )}
           <div className="sm:col-span-2">
             <DocUpload
-              label="Trade license document"
+              label={doc.businessDocUploadLabel}
               value={form.tradeLicenseDocUrl}
               onChange={set("tradeLicenseDocUrl")}
             />

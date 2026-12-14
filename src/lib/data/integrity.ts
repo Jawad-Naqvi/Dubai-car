@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { listings } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
 import { log } from "@/lib/log";
+import { getMarket } from "@/lib/market";
 
 /**
  * LISTING INTEGRITY — the checks that were missing entirely.
@@ -107,6 +108,8 @@ export async function checkListingIntegrity(input: {
   imageCount: number;
   saleMode?: string;
   excludeListingId?: string;
+  /** Market the listing belongs to — scopes price peers and the price floor. */
+  countryCode?: string;
 }): Promise<IntegrityVerdict> {
   const signals: IntegritySignal[] = [];
 
@@ -149,7 +152,7 @@ export async function checkListingIntegrity(input: {
 
   /* --- Price --------------------------------------------------------- */
   if (input.saleMode !== "quote_only") {
-    if (!input.priceAED || input.priceAED < 1000) {
+    if (!input.priceAED || input.priceAED < getMarket(input.countryCode).minListingPrice) {
       signals.push({
         code: "price_too_low",
         severity: "block",
@@ -165,6 +168,8 @@ export async function checkListingIntegrity(input: {
             eq(listings.make, input.make),
             eq(listings.model, input.model),
             eq(listings.status, "active"),
+            // Same market only — an INR price is not an outlier against AED.
+            eq(listings.countryCode, input.countryCode ?? "AE"),
           ),
         )
         .limit(200);

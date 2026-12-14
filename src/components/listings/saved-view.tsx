@@ -7,9 +7,11 @@ import { ListingCard } from "./listing-card";
 import { ListingCardSkeleton } from "./listing-card";
 import { useSavedListings } from "@/lib/saved-listings";
 import type { MockListing } from "@/lib/mock-data";
+import { useMarket } from "@/components/market/market-provider";
 
 export function SavedView({ locale = "en" }: { locale?: "en" | "ar" }) {
   const { ids } = useSavedListings();
+  const marketCode = useMarket().code;
   const [items, setItems] = useState<MockListing[] | null>(null);
 
   useEffect(() => {
@@ -21,13 +23,16 @@ export function SavedView({ locale = "en" }: { locale?: "en" | "ar" }) {
     fetch(`/api/listings?ids=${ids.join(",")}`)
       .then((r) => r.json())
       .then((d) => {
-        if (!cancelled) setItems(d.items ?? []);
+        if (cancelled) return;
+        // Never render a listing saved in another market.
+        const all: MockListing[] = d.items ?? [];
+        setItems(all.filter((l) => (l.countryCode ?? "AE") === marketCode));
       })
       .catch(() => !cancelled && setItems([]));
     return () => {
       cancelled = true;
     };
-  }, [ids]);
+  }, [ids, marketCode]);
 
   if (items === null) {
     return (

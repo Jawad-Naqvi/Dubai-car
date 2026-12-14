@@ -20,7 +20,8 @@ export function ListingCard({
   locale?: "en" | "ar";
 }) {
   const money = useMoney();
-  const loanApr = useMarket().loanApr;
+  const market = useMarket();
+  const loanApr = market.loanApr;
   return (
     <div className="group relative rounded-lg bg-white border border-[#E5E5EA] overflow-hidden hover:border-[#B9B9C4] transition-colors duration-200 flex flex-col">
       <Link
@@ -38,7 +39,9 @@ export function ListingCard({
         <div className="absolute top-2 left-2 flex flex-wrap gap-1">
           {listing.isFeatured && <Badge tone="featured">Featured</Badge>}
           {listing.isNew && <Badge tone="new">New</Badge>}
-          {listing.isExportReady && <Badge tone="export">Export</Badge>}
+          {market.features.export && listing.isExportReady && (
+            <Badge tone="export">Export</Badge>
+          )}
           {listing.isInspected && (
             <Badge tone="inspected">
               <BadgeCheck className="h-2 w-2 mr-0.5" /> Inspected
@@ -100,7 +103,7 @@ export function ListingCard({
             )}
           </div>
           <div className="text-[10px] text-secondary text-right">
-            <div>{listing.regionalSpec}</div>
+            {market.code === "AE" && <div>{listing.regionalSpec}</div>}
             <div className="text-muted">{listing.transmission}</div>
           </div>
         </div>

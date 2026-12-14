@@ -1,13 +1,16 @@
-import { brand } from "@/lib/brand";
+import { formatMoneyFor, getMarket } from "@/lib/market";
 import type { NotificationEvent, Recipient } from "./events";
 
-/** AED money for notification copy (no Intl locale switching needed here). */
-function aed(n?: number | null): string {
+/** Money for notification copy, in the currency of the record's own market
+ *  (AED for a UAE quote/order, ₹ with lakh grouping for an India one). */
+function aed(n: number | null | undefined, countryCode?: string): string {
   if (!n && n !== 0) return "—";
-  return `AED ${Number(n).toLocaleString("en-US")}`;
+  return formatMoneyFor(Number(n), countryCode);
 }
 
 export interface QuoteNotificationContext {
+  /** Market of the quote/order — sets currency and brand in the copy. */
+  countryCode?: string;
   reference: string;
   quantity: number;
   /** e.g. "2023 Toyota Land Cruiser" or "Bulk enquiry" for dealer-level quotes. */
@@ -38,6 +41,7 @@ export function quoteRequestedEvent(
   const who = c.buyerCompany || c.buyerName || "A buyer";
   return {
     key: "quote.requested",
+    countryCode: c.countryCode,
     replyTo: c.replyTo,
     to: { buyer: c.buyer, seller: c.seller },
     render: {
@@ -59,7 +63,7 @@ export function quoteRequestedEvent(
       seller: {
         title: `New quote request ${c.reference} — ${c.quantity} × ${c.subject}`,
         body: [
-          `${who} requested a bulk quote on ${brand.name}.`,
+          `${who} requested a bulk quote on ${getMarket(c.countryCode).brandName}.`,
           "",
           `Reference: ${c.reference}`,
           `Quantity:  ${c.quantity}`,
@@ -81,10 +85,11 @@ export function quoteRequestedEvent(
 export function quoteRespondedEvent(
   c: QuoteNotificationContext,
 ): NotificationEvent {
-  const total = aed(c.quotedTotalAED);
-  const unit = aed(c.quotedUnitPriceAED);
+  const total = aed(c.quotedTotalAED, c.countryCode);
+  const unit = aed(c.quotedUnitPriceAED, c.countryCode);
   return {
     key: "quote.responded",
+    countryCode: c.countryCode,
     to: { buyer: c.buyer, seller: c.seller },
     render: {
       buyer: {
@@ -117,9 +122,10 @@ export function quoteRespondedEvent(
 export function quoteAcceptedEvent(
   c: QuoteNotificationContext & { orderReference?: string },
 ): NotificationEvent {
-  const total = aed(c.quotedTotalAED);
+  const total = aed(c.quotedTotalAED, c.countryCode);
   return {
     key: "quote.accepted",
+    countryCode: c.countryCode,
     to: { buyer: c.buyer, seller: c.seller },
     render: {
       buyer: {
@@ -158,6 +164,7 @@ export function quoteDeclinedEvent(
   const byBuyer = c.by === "buyer";
   return {
     key: "quote.declined",
+    countryCode: c.countryCode,
     to: { buyer: c.buyer, seller: c.seller },
     render: {
       buyer: {
@@ -211,6 +218,7 @@ export function quoteMessageEvent(
   // Only the *other* party gets pinged.
   return {
     key: "quote.message",
+    countryCode: c.countryCode,
     to: fromBuyer ? { seller: c.seller } : { buyer: c.buyer },
     render: fromBuyer ? { seller: rendered } : { buyer: rendered },
   };
@@ -221,6 +229,8 @@ export function quoteMessageEvent(
 /* ------------------------------------------------------------------ */
 
 export interface OrderNotificationContext {
+  /** Market of the quote/order — sets currency and brand in the copy. */
+  countryCode?: string;
   reference: string;
   subject: string;
   quantity: number;
@@ -241,9 +251,10 @@ const ORDER_STATUS_COPY: Record<string, string> = {
 };
 
 export function orderCreatedEvent(c: OrderNotificationContext): NotificationEvent {
-  const total = aed(c.totalAED);
+  const total = aed(c.totalAED, c.countryCode);
   return {
     key: "order.created",
+    countryCode: c.countryCode,
     replyTo: c.replyTo,
     to: { buyer: c.buyer, seller: c.seller },
     render: {
@@ -282,6 +293,7 @@ export function orderStatusChangedEvent(
   const phrase = ORDER_STATUS_COPY[c.status] ?? `is now ${c.status}`;
   return {
     key: "order.status_changed",
+    countryCode: c.countryCode,
     to: { buyer: c.buyer },
     render: {
       buyer: {

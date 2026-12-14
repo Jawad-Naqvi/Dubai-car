@@ -22,6 +22,7 @@ import {
 import { modelsForMake } from "@/lib/car-models";
 import { useMarket, useMoney } from "@/components/market/market-provider";
 import { getRegions } from "@/lib/regions";
+import { DEFAULT_MARKET, MARKET_COOKIE, isMarketCode } from "@/lib/market";
 import {
   Check,
   ChevronLeft,
@@ -61,7 +62,28 @@ const labelCls = "text-[11px] uppercase tracking-wider text-muted mb-1.5 block";
  * publish, an accidental back button or a closed tab must never cost the
  * seller their work.
  */
-const AUTOSAVE_KEY = "dxb:sell-wizard:draft";
+const AUTOSAVE_BASE_KEY = "dxb:sell-wizard:draft";
+
+/**
+ * Drafts are parked PER MARKET — a half-typed UAE listing (AED price, emirate,
+ * GCC spec) must never be restored into the India wizard. The default market
+ * keeps the original key so existing UAE drafts survive. Read from the cookie
+ * (not context) because the mount-time restore runs before the provider has
+ * corrected itself to the cookie's market.
+ */
+function autosaveKey(): string {
+  let code: string = DEFAULT_MARKET;
+  if (typeof document !== "undefined") {
+    const m = document.cookie.match(
+      new RegExp(`(?:^|; )${MARKET_COOKIE}=([^;]*)`),
+    );
+    const v = m ? m[1] : null;
+    if (isMarketCode(v)) code = v;
+  }
+  return code === DEFAULT_MARKET
+    ? AUTOSAVE_BASE_KEY
+    : `${AUTOSAVE_BASE_KEY}:${code}`;
+}
 
 export function SellWizard() {
   const router = useRouter();
@@ -70,6 +92,15 @@ export function SellWizard() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<{ id: string; slug: string; status: string } | null>(null);
   const [decodingVin, setDecodingVin] = useState(false);
+
+  // Market-aware location + currency. UAE keeps its emirates and AED exactly;
+  // other markets get their own regions and currency.
+  const market = useMarket();
+  const money = useMoney();
+  const isUAE = market.code === "AE";
+  const exportEnabled = market.features.export;
+  const regions = getRegions(market.code);
+  const fmtPrice = (n: number) => (isUAE ? formatAED(n) : money(n));
 
   const [form, setForm] = useState({
     make: sp.get("make") ?? "Toyota",
@@ -80,7 +111,8 @@ export function SellWizard() {
     bodyType: "SUV",
     fuel: "Petrol",
     transmission: "Automatic",
-    regionalSpec: "GCC",
+    // Regional spec is UAE vocabulary — other markets send none.
+    regionalSpec: isUAE ? "GCC" : "",
     condition: "Used",
     priceAED: Number(sp.get("price")) || 0,
     colorExterior: "",
@@ -88,7 +120,7 @@ export function SellWizard() {
     cylinders: "",
     vin: "",
     description: "",
-    emirate: "Dubai",
+    emirate: regions[0].en,
     isExportReady: false,
     /** Purchase configuration — see PurchaseActions on the listing page. */
     saleMode: "retail" as "retail" | "both" | "quote_only",
@@ -103,13 +135,6 @@ export function SellWizard() {
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
-  // Market-aware location + currency. UAE keeps its emirates and AED exactly;
-  // other markets get their own regions and currency.
-  const market = useMarket();
-  const money = useMoney();
-  const isUAE = market.code === "AE";
-  const regions = getRegions(market.code);
-  const fmtPrice = (n: number) => (isUAE ? formatAED(n) : money(n));
   // The market resolves on the client after mount (and a restored draft may
   // carry another market's region), so snap an unknown region to this market's
   // first one. UAE's default "Dubai" is always valid, so UAE never changes.
@@ -118,6 +143,25 @@ export function SellWizard() {
       setForm((f) => ({ ...f, emirate: regions[0].en }));
     }
   }, [regions, form.emirate]);
+
+  // Makes offered in the picker: UAE keeps the curated list verbatim; other
+  // markets lead with their own popular makes. A make that isn't in the list
+  // (VIN decode, ?make= deep link, restored draft) is kept selectable.
+  const baseMakes: string[] = isUAE
+    ? [...popularMakes]
+    : Array.from(new Set([...market.popularMakes, ...popularMakes]));
+  const makeOptions =
+    form.make && !baseMakes.includes(form.make)
+      ? [form.make, ...baseMakes]
+      : baseMakes;
+
+  /** Body sent to /api/listings — strips UAE-only fields for other markets. */
+  const payload = () => ({
+    ...form,
+    regionalSpec: isUAE ? form.regionalSpec || "GCC" : "",
+    isExportReady: exportEnabled ? form.isExportReady : false,
+    cylinders: form.cylinders ? Number(form.cylinders) : undefined,
+  });
 
   /* ---------------- Autosave / restore ---------------- */
   const [restored, setRestored] = useState(false);
@@ -130,7 +174,7 @@ export function SellWizard() {
   // Restore anything left from a previous attempt, once, on mount.
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      const raw = localStorage.getItem(autosaveKey());
       if (raw) {
         const saved = JSON.parse(raw) as {
           form?: typeof form;
@@ -156,7 +200,7 @@ export function SellWizard() {
     if (!hydrated.current) return;
     try {
       localStorage.setItem(
-        AUTOSAVE_KEY,
+        autosaveKey(),
         JSON.stringify({ form, step, draftId: draftIdRef.current }),
       );
     } catch {
@@ -166,7 +210,7 @@ export function SellWizard() {
 
   const clearAutosave = () => {
     try {
-      localStorage.removeItem(AUTOSAVE_KEY);
+      localStorage.removeItem(autosaveKey());
     } catch {
       /* ignore */
     }
@@ -188,11 +232,7 @@ export function SellWizard() {
       const res = await fetch("/api/listings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          cylinders: form.cylinders ? Number(form.cylinders) : undefined,
-          saveAsDraft: true,
-        }),
+        body: JSON.stringify({ ...payload(), saveAsDraft: true }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Could not save draft");
@@ -266,10 +306,7 @@ export function SellWizard() {
       const res = await fetch("/api/listings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          cylinders: form.cylinders ? Number(form.cylinders) : undefined,
-        }),
+        body: JSON.stringify(payload()),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -279,7 +316,11 @@ export function SellWizard() {
       // Individual listing fee due (only when the fee feature is enabled) —
       // send them to secure Stripe checkout; the webhook queues it for review.
       if (data.feeRequired) {
-        toast.success(`Listing saved — a fee of AED ${data.feeAED} is due to publish.`);
+        toast.success(
+          `Listing saved — a fee of ${
+            isUAE ? `AED ${data.feeAED}` : money(Number(data.feeAED) || 0)
+          } is due to publish.`,
+        );
         const fr = await fetch("/api/payments/listing-fee", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -447,7 +488,7 @@ export function SellWizard() {
                   setForm((f) => ({ ...f, make: e.target.value, model: "" }))
                 }
               >
-                {popularMakes.map((m) => (
+                {makeOptions.map((m) => (
                   <option key={m}>{m}</option>
                 ))}
               </select>
@@ -464,7 +505,7 @@ export function SellWizard() {
                       className={field}
                       value={form.model}
                       onChange={(e) => set("model", e.target.value)}
-                      placeholder="e.g. Land Cruiser"
+                      placeholder={isUAE ? "e.g. Land Cruiser" : "e.g. Swift"}
                     />
                   );
                 }
@@ -502,7 +543,7 @@ export function SellWizard() {
                 className={field}
                 value={form.trim}
                 onChange={(e) => set("trim", e.target.value)}
-                placeholder="e.g. VXR"
+                placeholder={isUAE ? "e.g. VXR" : "e.g. ZXi"}
               />
             </div>
             <div>
@@ -561,18 +602,20 @@ export function SellWizard() {
                 ))}
               </select>
             </div>
-            <div>
-              <label className={labelCls}>Regional spec</label>
-              <select
-                className={field}
-                value={form.regionalSpec}
-                onChange={(e) => set("regionalSpec", e.target.value)}
-              >
-                {regionalSpecs.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </div>
+            {isUAE && (
+              <div>
+                <label className={labelCls}>Regional spec</label>
+                <select
+                  className={field}
+                  value={form.regionalSpec || "GCC"}
+                  onChange={(e) => set("regionalSpec", e.target.value)}
+                >
+                  {regionalSpecs.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className={labelCls}>Condition</label>
               <select
@@ -722,17 +765,19 @@ export function SellWizard() {
                 })}
               </div>
             </div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.isExportReady}
-                onChange={(e) => set("isExportReady", e.target.checked)}
-                className="h-4 w-4 rounded-sm accent-[#141414]"
-              />
-              <span className="text-xs text-secondary">
-                This car is export-ready (RTA deregistration possible)
-              </span>
-            </label>
+            {exportEnabled && (
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.isExportReady}
+                  onChange={(e) => set("isExportReady", e.target.checked)}
+                  className="h-4 w-4 rounded-sm accent-[#141414]"
+                />
+                <span className="text-xs text-secondary">
+                  This car is export-ready (RTA deregistration possible)
+                </span>
+              </label>
+            )}
 
             {/* ---- How can this car be bought? ------------------------- */}
             <div className="rounded-lg border border-[#E5E5EA] p-4">
@@ -741,7 +786,7 @@ export function SellWizard() {
               </h3>
               <p className="mt-1 text-xs text-secondary">
                 Most cars sell to one buyer. Turn on bulk if you can supply
-                several units to fleet or export buyers.
+                several units to {exportEnabled ? "fleet or export buyers" : "fleet buyers"}.
               </p>
 
               <div className="mt-3 space-y-2">
@@ -865,10 +910,10 @@ export function SellWizard() {
                 {form.priceAED ? fmtPrice(form.priceAED) : "—"}
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-secondary">
-                <span>{form.kms.toLocaleString()} km</span>
+                <span>{form.kms.toLocaleString(isUAE ? undefined : market.numberLocale)} km</span>
                 <span>{form.fuel}</span>
                 <span>{form.transmission}</span>
-                <span>{form.regionalSpec}</span>
+                {isUAE && <span>{form.regionalSpec}</span>}
                 <span>{form.emirate}</span>
                 <span>{form.images.length} photos</span>
               </div>

@@ -10,18 +10,11 @@ export interface TopCar {
   slug: string;
   name: string;
   priceLabel: string;
-  rating: number;
+  /** Real facts about the car (year · km · location) — shown under the name.
+   *  This used to be an invented star rating. */
+  detail: string;
   image: string;
   tint: string;
-}
-
-function Stars({ rating }: { rating: number }) {
-  return (
-    <span className="inline-flex items-center gap-0.5 text-[10px] text-secondary">
-      <Star className="h-3 w-3 fill-[#8136B2] text-[#8136B2]" />
-      ({rating.toFixed(1)})
-    </span>
-  );
 }
 
 /* Horizontal product-style carousel — Meher "Top-Selling" section. */
@@ -79,8 +72,8 @@ export function TopCarousel({ cars }: { cars: TopCar[] }) {
                 <div className="text-[13px] font-semibold text-[#141414] truncate">
                   {car.name}
                 </div>
-                <div className="mt-0.5">
-                  <Stars rating={car.rating} />
+                <div className="mt-0.5 text-[10px] text-secondary truncate">
+                  {car.detail}
                 </div>
               </div>
               <div className="text-[13px] font-bold text-[#141414] whitespace-nowrap">

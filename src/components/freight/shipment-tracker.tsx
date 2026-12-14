@@ -160,9 +160,11 @@ export function ShipmentTracker({
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, {
+  // Fixed locale + UTC so the server and the browser render the same text.
+  return new Date(iso).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
+    timeZone: "UTC",
   });
 }
 

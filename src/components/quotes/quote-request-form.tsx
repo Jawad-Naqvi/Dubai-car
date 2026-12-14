@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle2 } from "lucide-react";
-import { formatAED } from "@/lib/utils";
+import { useMarket, useMoney } from "@/components/market/market-provider";
 
 const COUNTRIES = [
   "United Arab Emirates",
@@ -50,6 +50,8 @@ export function QuoteRequestForm({
   unitPriceAED?: number;
   onDone?: () => void;
 }) {
+  const market = useMarket();
+  const money = useMoney();
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -151,7 +153,7 @@ export function QuoteRequestForm({
           <p className="mt-1 text-[10px] text-muted">Minimum {minQty} units</p>
         </div>
         <div>
-          <FieldLabel>Target price / unit</FieldLabel>
+          <FieldLabel>Target price / unit ({market.currency})</FieldLabel>
           <input
             className={inputCls}
             type="number"
@@ -162,7 +164,7 @@ export function QuoteRequestForm({
           />
           {indicativeTotal !== null && (
             <p className="mt-1 text-[10px] text-muted">
-              List total ≈ {formatAED(indicativeTotal)}
+              List total ≈ {money(indicativeTotal)}
             </p>
           )}
         </div>
@@ -179,7 +181,9 @@ export function QuoteRequestForm({
           placeholder={
             listingTitle
               ? "Colour split, spec, delivery timeline, payment terms…"
-              : "e.g. 20 × 2023–2024 Land Cruiser / Patrol, GCC spec, white preferred"
+              : market.features.export
+                ? "e.g. 20 × 2023–2024 Land Cruiser / Patrol, GCC spec, white preferred"
+                : "e.g. 20 × 2023–2024 mid-size SUVs, automatic, white preferred"
           }
         />
       </div>
@@ -202,7 +206,7 @@ export function QuoteRequestForm({
             onChange={(e) => set("destinationCountry", e.target.value)}
           >
             <option value="">Select country</option>
-            {COUNTRIES.map((c) => (
+            {(market.features.export ? COUNTRIES : [market.name, "Other"]).map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
@@ -239,7 +243,7 @@ export function QuoteRequestForm({
             className={inputCls}
             value={form.buyerPhone}
             onChange={(e) => set("buyerPhone", e.target.value)}
-            placeholder="+971 5…"
+            placeholder={`${market.dialCode} …`}
           />
         </div>
       </div>

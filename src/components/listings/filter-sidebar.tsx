@@ -195,6 +195,8 @@ export function FilterSidebar({
   const { params, push } = useQueryState();
   const market = useMarket();
   const regions = getRegions(market.code);
+  const isUAE = market.code === "AE";
+  const exportEnabled = market.features.export;
 
   // Draft state seeded from the URL; committed on Apply.
   const [makes, setMakes] = useState<string[]>([]);
@@ -273,7 +275,8 @@ export function FilterSidebar({
       transmission: trans,
       drivetrain: drivetrainSel,
       dealRating: dealRatingSel,
-      regionalSpec: spec,
+      // Regional spec (GCC/American…) and export-ready are UAE-only filters.
+      regionalSpec: isUAE ? spec : null,
       condition,
       color,
       interiorColor: intColor,
@@ -287,7 +290,7 @@ export function FilterSidebar({
       kmsMax: kmsMax || null,
       q: keyword || null,
       inspected: inspectedOnly ? "true" : null,
-      exportReady: exportOnly ? "true" : null,
+      exportReady: exportEnabled && exportOnly ? "true" : null,
       withPhotos: withPhotos ? "true" : null,
     });
     onApplied?.();
@@ -330,8 +333,16 @@ export function FilterSidebar({
   // Merge inventory makes (with counts) and the curated popular list.
   const makeList = useMemo(() => {
     const fromFacets = facets?.makes?.map((f) => f.value) ?? [];
-    return Array.from(new Set([...fromFacets, ...popularMakes]));
-  }, [facets]);
+    // UAE keeps its exact order; other markets surface their own popular
+    // makes (Maruti Suzuki, Tata, …) ahead of the global curated list.
+    return Array.from(
+      new Set([
+        ...fromFacets,
+        ...(isUAE ? [] : market.popularMakes),
+        ...popularMakes,
+      ]),
+    );
+  }, [facets, isUAE, market.popularMakes]);
   const visibleMakes = showAllMakes ? makeList : makeList.slice(0, 8);
 
   // Model catalog for the currently-selected (draft) makes. Grouped by make so
@@ -371,7 +382,7 @@ export function FilterSidebar({
             <SlidersHorizontal className="h-3 w-3 text-[#141414]" />
             {total !== undefined && (
               <span className="text-xs font-bold text-[#141414]">
-                {total.toLocaleString()} {t("results")}
+                {total.toLocaleString("en-US")} {t("results")}
               </span>
             )}
           </div>
@@ -700,16 +711,18 @@ export function FilterSidebar({
             </div>
           </FilterGroup>
 
-          <FilterGroup title={t("regionalSpec")} defaultOpen={false}>
-            {regionalSpecs.map((r) => (
-              <CheckRow
-                key={r}
-                label={r}
-                checked={spec.includes(r)}
-                onChange={() => toggle(spec, setSpec)(r)}
-              />
-            ))}
-          </FilterGroup>
+          {isUAE && (
+            <FilterGroup title={t("regionalSpec")} defaultOpen={false}>
+              {regionalSpecs.map((r) => (
+                <CheckRow
+                  key={r}
+                  label={r}
+                  checked={spec.includes(r)}
+                  onChange={() => toggle(spec, setSpec)(r)}
+                />
+              ))}
+            </FilterGroup>
+          )}
 
           <FilterGroup title={t("sellerType")} defaultOpen={false}>
             <label className="flex items-center gap-1.5 cursor-pointer text-xs text-secondary hover:text-[#141414]">
@@ -758,11 +771,13 @@ export function FilterSidebar({
               checked={inspectedOnly}
               onChange={setInspectedOnly}
             />
-            <CheckRow
-              label={t("exportReady")}
-              checked={exportOnly}
-              onChange={setExportOnly}
-            />
+            {exportEnabled && (
+              <CheckRow
+                label={t("exportReady")}
+                checked={exportOnly}
+                onChange={setExportOnly}
+              />
+            )}
             <CheckRow
               label={t("withPhotos")}
               checked={withPhotos}

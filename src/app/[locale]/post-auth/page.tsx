@@ -9,6 +9,11 @@ import { resolvePostAuthPath } from "@/lib/data/onboarding";
  * based on the organization they belong to rather than on anything the visitor
  * could have put in a URL. New accounts land on /welcome to say what they're
  * here to do.
+ *
+ * It goes via /api/market/sync so the browser's market cookie is set to the
+ * account's home market before the destination renders: an India account
+ * always lands in India (INR, India data), whatever storefront or device the
+ * sign-in started from.
  */
 export default async function PostAuthPage({
   params,
@@ -16,5 +21,6 @@ export default async function PostAuthPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  redirect(await resolvePostAuthPath(locale));
+  const next = await resolvePostAuthPath(locale);
+  redirect(`/api/market/sync?next=${encodeURIComponent(next)}`);
 }

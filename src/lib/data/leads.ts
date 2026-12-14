@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { leads, listings, dealers, users, leadReplies, type Lead } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
 import { getActiveMarketCode } from "@/lib/market-active";
+import { getMarket } from "@/lib/market";
 import { isAdminAllowed } from "@/lib/data/users";
 import { demoStore, demoId, type DemoLead } from "./demo-store";
 import { sendLeadNotification, sendEmail } from "@/lib/notify";
@@ -29,6 +30,8 @@ function buildLeadEmail(opts: {
   buyerPhone?: string;
   message?: string;
   listingTitle?: string;
+  /** Market of the lead — sets brand and links in the copy. */
+  countryCode?: string;
 }) {
   const label = LEAD_TYPE_LABEL[opts.type] ?? "enquiry";
   const car = opts.listingTitle ? ` on ${opts.listingTitle}` : "";
@@ -41,7 +44,7 @@ function buildLeadEmail(opts: {
     opts.message ? `\nMessage:\n${opts.message}` : "",
     "",
     "Reply to this email to reach the buyer directly, or open your dashboard:",
-    "https://dxbmotors.ae/dashboard/leads",
+    `${(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || getMarket(opts.countryCode).url)}/dashboard/leads`,
   ];
   return {
     to: opts.to,
@@ -66,7 +69,24 @@ export interface CreateLeadInput {
 }
 
 /** Lead fee schedule from the proposal (§8.3 / §8.5). */
-export function leadFeeFor(type: string, listingPriceAED?: number): number {
+export function leadFeeFor(
+  type: string,
+  listingPriceAED?: number,
+  /** Market of the listing — fees and price bands are per-market currency. */
+  countryCode: string = "AE",
+): number {
+  if (countryCode === "IN") {
+    // TODO(client): confirm India lead pricing. Placeholder INR bands — NOT an
+    // FX conversion of the AED schedule. (The AED bands below would put almost
+    // every Indian car, priced in lakhs, into the top tier.)
+    if (type === "contact_unlock") {
+      if (!listingPriceAED) return 499;
+      if (listingPriceAED > 4_000_000) return 1499;
+      if (listingPriceAED > 1_500_000) return 999;
+      return 499;
+    }
+    return 0; // no export desk in India
+  }
   if (type === "export_inquiry") return 250; // AED 150–500 per B2B lead
   if (type === "contact_unlock") {
     if (!listingPriceAED) return 25;
@@ -76,6 +96,12 @@ export function leadFeeFor(type: string, listingPriceAED?: number): number {
   }
   return 0;
 }
+
+/** A lead that cannot be created for a reason the visitor should be told. */
+export class LeadError extends Error {}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function createLead(input: CreateLeadInput): Promise<{ id: string }> {
   const type = input.type || "inquiry";
@@ -93,7 +119,7 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
       destinationCountry: input.destinationCountry,
       quantity: input.quantity,
       shippingPreference: input.shippingPreference,
-      feeAED: leadFeeFor(type),
+      feeAED: leadFeeFor(type, undefined, await getActiveMarketCode()),
       status: "new",
       createdAt: new Date().toISOString(),
     };
@@ -120,6 +146,13 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
   let listingTitle: string | undefined;
   // Who owns the car — needed to open a two-party conversation on the enquiry.
   let sellerUserId: string | undefined;
+  // The lead belongs to the market of the car (or dealer) it concerns.
+  const activeMarket = await getActiveMarketCode();
+  let countryCode: string = activeMarket;
+  if (input.listingId && !UUID_RE.test(input.listingId)) {
+    // A mock/demo id can't exist in the database; a raw insert would 500.
+    throw new LeadError("This car is no longer available.");
+  }
   if (input.listingId) {
     const dealerUser = alias(users, "dealer_user");
     const sellerUser = alias(users, "seller_user");
@@ -130,6 +163,8 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
         make: listings.make,
         model: listings.model,
         year: listings.year,
+        countryCode: listings.countryCode,
+        status: listings.status,
         dealerEmail: dealerUser.email,
         sellerEmail: sellerUser.email,
         dealerWhatsapp: dealers.whatsapp,
@@ -144,6 +179,16 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
       .leftJoin(sellerUser, eq(listings.sellerId, sellerUser.id))
       .where(eq(listings.id, input.listingId))
       .limit(1);
+    if (!l[0]) throw new LeadError("This car is no longer available.");
+    // Market isolation: a visitor in one market cannot enquire on the other
+    // market's inventory (the record would be invisible to them afterwards).
+    if (l[0].countryCode !== activeMarket) {
+      throw new LeadError("This car is not available in your country.");
+    }
+    if (l[0].status !== "active" && l[0].status !== "reserved") {
+      throw new LeadError("This car is no longer available.");
+    }
+    countryCode = l[0].countryCode;
     if (l[0]) {
       dealerId = dealerId ?? l[0].dealerId ?? undefined;
       price = l[0].price;
@@ -165,8 +210,9 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
       listingId: input.listingId,
       buyerId: input.buyerId,
       dealerId,
+      countryCode,
       type: type as Lead["type"],
-      feeAED: leadFeeFor(type, price),
+      feeAED: leadFeeFor(type, price, countryCode),
       message: input.message,
       buyerName: input.buyerName,
       buyerEmail: input.buyerEmail,
@@ -187,6 +233,7 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
       buyerPhone: input.buyerPhone,
       message: input.message,
       listingTitle,
+      countryCode,
     }),
   );
 
@@ -201,6 +248,7 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
       buyerEmail: input.buyerEmail,
       message: input.message,
       listingTitle,
+      countryCode,
     }),
     label: "new lead",
   });
@@ -213,6 +261,7 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
       const conversationId = await getOrCreateConversation({
         kind: "listing",
         subjectId: row.id,
+        countryCode,
         title: listingTitle ?? "Vehicle enquiry",
         participants: [
           { userId: input.buyerId, role: "buyer" },
@@ -238,10 +287,12 @@ function buildLeadWhatsApp(opts: {
   buyerEmail?: string;
   message?: string;
   listingTitle?: string;
+  /** Market of the lead — sets brand and links in the copy. */
+  countryCode?: string;
 }): string {
   const label = LEAD_TYPE_LABEL[opts.type] ?? "enquiry";
   const lines = [
-    `🚗 New ${label} on DXB Motors${opts.listingTitle ? ` — ${opts.listingTitle}` : ""}`,
+    `🚗 New ${label} on ${getMarket(opts.countryCode).brandName}${opts.listingTitle ? ` — ${opts.listingTitle}` : ""}`,
     `From: ${opts.buyerName ?? "A buyer"}${opts.buyerPhone ? ` · ${opts.buyerPhone}` : ""}${opts.buyerEmail ? ` · ${opts.buyerEmail}` : ""}`,
   ];
   if (opts.message) lines.push(`"${opts.message}"`);
@@ -275,6 +326,9 @@ export interface LeadOwnership {
   buyerEmail?: string;
   dealerEmail?: string;
   listingTitle?: string;
+  countryCode?: string;
+  /** Private seller who owns the enquired car (no dealer involved). */
+  sellerUserId?: string;
 }
 
 export async function getLeadOwnership(id: string): Promise<LeadOwnership | null> {
@@ -293,6 +347,8 @@ export async function getLeadOwnership(id: string): Promise<LeadOwnership | null
       make: listings.make,
       model: listings.model,
       year: listings.year,
+      countryCode: leads.countryCode,
+      sellerUserId: listings.sellerId,
     })
     .from(leads)
     .leftJoin(dealers, eq(leads.dealerId, dealers.id))
@@ -307,6 +363,8 @@ export async function getLeadOwnership(id: string): Promise<LeadOwnership | null
     buyerEmail: row.buyerEmail ?? undefined,
     dealerEmail: row.dealerEmail ?? undefined,
     listingTitle: row.make ? `${row.year} ${row.make} ${row.model}` : undefined,
+    countryCode: row.countryCode,
+    sellerUserId: row.sellerUserId ?? undefined,
   };
 }
 
@@ -335,7 +393,7 @@ export async function addLeadReply(
   await sendEmail({
     to,
     subject: `New reply on your ${ownership.listingTitle ?? "listing"} enquiry`,
-    body: `${body}\n\n— sent via DXB Motors, reply to this thread from your dashboard.`,
+    body: `${body}\n\n— sent via ${getMarket(ownership.countryCode).brandName}, reply to this thread from your dashboard.`,
     label: "lead reply",
   });
 }
@@ -429,15 +487,11 @@ export async function getLeadsForDealer(
         // want the global view call getAllLeadsForAdmin(), which says so.
         sql`false`;
 
-  // Scope to the active market (leads on listings in that country).
+  // Scope to the active market. Uses the lead's own market column, so leads
+  // with no listing (finance / contact forms, or a since-deleted car) still
+  // appear — the old listing sub-select silently dropped all of those.
   const market = await getActiveMarketCode();
-  const marketScope = inArray(
-    leads.listingId,
-    db
-      .select({ id: listings.id })
-      .from(listings)
-      .where(eq(listings.countryCode, market)),
-  );
+  const marketScope = eq(leads.countryCode, market);
 
   const rows = await db
     .select()
@@ -537,9 +591,9 @@ export async function getMessagesForUser(userId: string): Promise<MessageThread[
         dealerName: dealers.businessName,
       })
       .from(leads)
-      .innerJoin(listings, eq(leads.listingId, listings.id))
+      .leftJoin(listings, eq(leads.listingId, listings.id))
       .leftJoin(dealers, eq(leads.dealerId, dealers.id))
-      .where(and(eq(leads.buyerId, userId), eq(listings.countryCode, market)))
+      .where(and(eq(leads.buyerId, userId), eq(leads.countryCode, market)))
       .orderBy(desc(leads.createdAt))
       .limit(100);
     const replyMap = await getRepliesFor(rows.map((r) => r.id));
@@ -574,6 +628,8 @@ export async function getAllLeadsForAdmin(): Promise<LeadView[]> {
   const rows = await db
     .select()
     .from(leads)
+    // Admin console is per market too (see data/admin.ts).
+    .where(eq(leads.countryCode, await getActiveMarketCode()))
     .orderBy(desc(leads.createdAt))
     .limit(200);
   const replyMap = await getRepliesFor(rows.map((r) => r.id));

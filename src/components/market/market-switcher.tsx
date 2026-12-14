@@ -3,7 +3,11 @@
 import { useState, useRef, useEffect } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { listMarkets } from "@/lib/market";
-import { useMarket, useSelectMarket } from "@/components/market/market-provider";
+import {
+  useHomeMarket,
+  useMarket,
+  useSelectMarket,
+} from "@/components/market/market-provider";
 import { cn } from "@/lib/utils";
 
 /**
@@ -15,6 +19,7 @@ export function MarketSwitcher({ className }: { className?: string }) {
   const market = useMarket();
   const selectMarket = useSelectMarket();
   const markets = listMarkets();
+  const home = useHomeMarket();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -26,6 +31,23 @@ export function MarketSwitcher({ className }: { className?: string }) {
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
+
+  // Signed-in accounts are pinned to their home market: show it, don't offer a
+  // switch that cannot apply to this account.
+  if (home) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 text-xs font-medium text-secondary px-2 py-1.5",
+          className,
+        )}
+        title={`Your account is registered in ${market.name}`}
+        aria-label={`Country: ${market.name}`}
+      >
+        <span className="text-sm leading-none">{market.flag}</span>
+      </span>
+    );
+  }
 
   return (
     <div ref={ref} className={cn("relative", className)}>

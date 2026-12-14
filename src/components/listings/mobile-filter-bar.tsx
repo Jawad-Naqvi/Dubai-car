@@ -74,7 +74,7 @@ export function MobileFilterBar({
                 {t("title")}
                 {total !== undefined && (
                   <span className="ms-1.5 text-[11px] font-normal text-muted">
-                    · {total.toLocaleString()} {t("results")}
+                    · {total.toLocaleString("en-US")} {t("results")}
                   </span>
                 )}
               </span>

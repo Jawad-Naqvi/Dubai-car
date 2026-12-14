@@ -26,14 +26,7 @@ const PRIMARY_DEMO_DEALER = "al-futtaim-motors";
  *  dashboard stat counts consistent with the (market-scoped) inventory/lead
  *  views. */
 async function activeMarketLeadCond() {
-  const market = await getActiveMarketCode();
-  return inArray(
-    leads.listingId,
-    db
-      .select({ id: listings.id })
-      .from(listings)
-      .where(eq(listings.countryCode, market)),
-  );
+  return eq(leads.countryCode, await getActiveMarketCode());
 }
 
 export interface InventoryRow {
@@ -262,7 +255,13 @@ export async function getSellerListings(userId: string): Promise<InventoryRow[]>
     .select({ listing: listings, heroUrl: hero.url })
     .from(listings)
     .leftJoin(hero, eq(hero.listingId, listings.id))
-    .where(eq(listings.sellerId, userId))
+    .where(
+      and(
+        eq(listings.sellerId, userId),
+        // One market at a time, like every other owner view.
+        eq(listings.countryCode, await getActiveMarketCode()),
+      ),
+    )
     .orderBy(desc(listings.createdAt))
     .limit(200);
 

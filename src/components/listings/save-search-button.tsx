@@ -41,7 +41,7 @@ export function SaveSearchButton({ className }: { className?: string }) {
 
   const nameFor = (q: Record<string, string>): string => {
     const bits = [q.make, q.model, q.bodyType, q.q].filter(Boolean);
-    if (q.priceMax) bits.push(`under ${Number(q.priceMax).toLocaleString()}`);
+    if (q.priceMax) bits.push(`under ${Number(q.priceMax).toLocaleString("en-US")}`);
     return bits.join(" ") || "All cars";
   };
 

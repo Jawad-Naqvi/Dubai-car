@@ -1,5 +1,6 @@
 import { Link } from "@/i18n/routing";
-import { useTranslations, useLocale } from "next-intl";
+import { getTranslations, getLocale } from "next-intl/server";
+import { getActiveMarket } from "@/lib/market-active";
 import { brand } from "@/lib/brand";
 import { MarketBrandName } from "@/components/market/market-brand-name";
 import { MarketFooterInfo } from "@/components/market/market-footer-info";
@@ -16,10 +17,14 @@ import {
 } from "lucide-react";
 
 /* Charcoal multi-column footer — cars.com-style link directory */
-export function Footer() {
-  const t = useTranslations("footer");
-  const tNav = useTranslations("nav");
-  const locale = useLocale();
+export async function Footer() {
+  const t = await getTranslations("footer");
+  const tNav = await getTranslations("nav");
+  const locale = await getLocale();
+  // Product areas / badges / social handles that only exist for some markets.
+  const market = await getActiveMarket();
+  const isUAE = market.code === "AE";
+  const hasExport = market.features.export;
 
   const columns: {
     heading: string;
@@ -40,7 +45,9 @@ export function Footer() {
       links: [
         { label: tNav("sell"), href: "/sell" },
         { label: "Become a seller", href: "/sell/become-seller" },
-        { label: tNav("valuation"), href: "/valuation" },
+        ...(market.features.valuation
+          ? [{ label: tNav("valuation"), href: "/valuation" }]
+          : []),
         { label: tNav("pricing"), href: "/pricing" },
       ],
     },
@@ -48,8 +55,12 @@ export function Footer() {
       heading: "Tools & Services",
       links: [
         { label: tNav("finance"), href: "/finance" },
-        { label: tNav("export"), href: "/export" },
-        { label: "B2B Register", href: "/export/register" },
+        ...(hasExport
+          ? [
+              { label: tNav("export"), href: "/export" },
+              { label: "B2B Register", href: "/export/register" },
+            ]
+          : []),
         { label: "Dashboard", href: "/dashboard" },
       ],
     },
@@ -78,7 +89,9 @@ export function Footer() {
             </Link>
             <MarketFooterInfo uaeTagline={t("tagline")} />
 
-            {/* Socials */}
+            {/* Socials — the handles in `brand` are the UAE brand's accounts.
+                TODO(client): add India social handles, then show them here. */}
+            {isUAE && (
             <div className="mt-5 flex items-center gap-3">
               <a
                 href={brand.socials.linkedin}
@@ -102,6 +115,7 @@ export function Footer() {
                 <Twitter className="h-3.5 w-3.5" />
               </a>
             </div>
+            )}
           </div>
 
           {columns.map((col) => (
@@ -129,8 +143,12 @@ export function Footer() {
         <div className="mt-12 pt-6 border-t border-white/10 flex flex-wrap items-center gap-4 text-[10px] text-white/45">
           <span className="inline-flex items-center gap-1"><ShieldCheck className="h-3 w-3 text-[#AB74CF]" />{t("trust.verified")}</span>
           <span className="inline-flex items-center gap-1"><BadgeCheck className="h-3 w-3 text-[#AB74CF]" />{t("trust.inspected")}</span>
-          <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" />{t("trust.gdpr")}</span>
-          <span className="inline-flex items-center gap-1"><FileCheck className="h-3 w-3 text-[#AB74CF]" />{t("trust.rta")}</span>
+          {isUAE && (
+            <>
+              <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" />{t("trust.gdpr")}</span>
+              <span className="inline-flex items-center gap-1"><FileCheck className="h-3 w-3 text-[#AB74CF]" />{t("trust.rta")}</span>
+            </>
+          )}
         </div>
 
         {/* Bottom bar */}

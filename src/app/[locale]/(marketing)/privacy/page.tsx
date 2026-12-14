@@ -1,14 +1,18 @@
 import { setRequestLocale } from "next-intl/server";
 import type { Metadata } from "next";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { brand } from "@/lib/brand";
+import { getActiveMarket } from "@/lib/market-active";
+import type { Market } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Privacy Policy" };
 
-const sections = [
+/** UAE text is unchanged. Other markets get neutral wording built from the
+ *  market registry. TODO(client): India legal review — placeholder wording,
+ *  not reviewed by counsel. */
+const sectionsFor = (market: Market) => [
   {
     title: "1. What we collect",
-    body: `We collect the information you provide when you create an account, list a vehicle, request a valuation, or contact a seller — such as your name, email, phone number, and vehicle details. We also collect standard usage data (pages visited, device and browser information) to keep the platform secure and improve it.`,
+    body: `We collect the information you provide when you create an account, list a vehicle, ${market.features.valuation ? "request a valuation, " : ""}or contact a seller — such as your name, email, phone number, and vehicle details. We also collect standard usage data (pages visited, device and browser information) to keep the platform secure and improve it.`,
   },
   {
     title: "2. How we use it",
@@ -20,11 +24,11 @@ const sections = [
   },
   {
     title: "4. Retention & your rights",
-    body: `We keep personal data only as long as needed for the purposes above or as required by UAE law. You can request access, correction, or deletion of your data at any time by contacting us.`,
+    body: `We keep personal data only as long as needed for the purposes above or as required by ${market.code === "AE" ? "UAE law" : `the laws of ${market.name}`}. You can request access, correction, or deletion of your data at any time by contacting us.`,
   },
   {
     title: "5. Contact",
-    body: `For any privacy question or request, email ${brand.supportEmail}. ${brand.name} operates from Jebel Ali Free Zone, Dubai, United Arab Emirates.`,
+    body: `For any privacy question or request, email ${market.supportEmail}. ${market.brandName} operates from ${market.addressLines.join(", ")}.`,
   },
 ];
 
@@ -35,6 +39,8 @@ export default async function PrivacyPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const market = await getActiveMarket();
+  const sections = sectionsFor(market);
 
   return (
     <section className="relative pt-12 pb-24">
@@ -44,8 +50,9 @@ export default async function PrivacyPage({
           Privacy <span className="font-extrabold">Policy</span>
         </h1>
         <p className="mt-6 text-sm text-secondary">
-          How {brand.name} collects, uses, and protects your information.
+          How {market.brandName} collects, uses, and protects your information.
         </p>
+        {/* TODO(client): India legal review */}
         <div className="mt-12 space-y-8">
           {sections.map((s) => (
             <div key={s.title}>

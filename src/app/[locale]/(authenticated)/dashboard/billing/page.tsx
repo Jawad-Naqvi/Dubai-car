@@ -4,7 +4,8 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { PlanManager } from "@/components/dashboard/plan-manager";
 import { PaymentMethodCard } from "@/components/dashboard/payment-method-card";
 import { InvoicesExport } from "@/components/dashboard/invoices-export";
-import { formatAED } from "@/lib/utils";
+import { formatMoney } from "@/lib/market";
+import { getActiveMarket } from "@/lib/market-active";
 import { getDealerContext } from "@/lib/data/dashboard";
 import { getInvoices, isGatewayEnabled } from "@/lib/data/payments";
 import { Receipt } from "lucide-react";
@@ -18,7 +19,11 @@ function fmtDate(iso: string) {
 }
 
 export default async function BillingPage() {
-  const [ctx, invoices] = await Promise.all([getDealerContext(), getInvoices()]);
+  const [ctx, invoices, market] = await Promise.all([
+    getDealerContext(),
+    getInvoices(),
+    getActiveMarket(),
+  ]);
 
   return (
     <>
@@ -70,7 +75,7 @@ export default async function BillingPage() {
                     </td>
                     <td className="p-4 text-xs text-secondary capitalize">{inv.description}</td>
                     <td className="p-4 text-xs text-secondary">{fmtDate(inv.createdAt)}</td>
-                    <td className="p-4 font-semibold">{formatAED(inv.amountAED)}</td>
+                    <td className="p-4 font-semibold">{formatMoney(inv.amountAED, market)}</td>
                     <td className="p-4">
                       <Badge tone="verified">{inv.status.toUpperCase()}</Badge>
                     </td>

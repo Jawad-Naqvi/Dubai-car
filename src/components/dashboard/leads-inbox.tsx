@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { ReplyThread } from "@/components/dashboard/reply-thread";
-import { formatAED } from "@/lib/utils";
+import { useMoney } from "@/components/market/market-provider";
 import type { LeadView } from "@/lib/data/leads";
 import {
   MessageCircle,
@@ -54,6 +54,7 @@ function timeAgo(iso: string) {
 
 export function LeadsInbox({ leads }: { leads: LeadView[] }) {
   const router = useRouter();
+  const money = useMoney();
   const [tab, setTab] = useState<(typeof TABS)[number]>("All");
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -149,7 +150,7 @@ export function LeadsInbox({ leads }: { leads: LeadView[] }) {
                     {meta.label}
                   </div>
                   <div className="text-xs font-semibold text-[#8136B2]">
-                    {l.feeAED ? formatAED(l.feeAED) : "—"}
+                    {l.feeAED ? money(l.feeAED) : "—"}
                   </div>
                   <Dropdown.Root>
                     <Dropdown.Trigger asChild>

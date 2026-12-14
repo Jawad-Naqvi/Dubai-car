@@ -36,10 +36,24 @@ export async function saveListing(
   listingId: string,
 ): Promise<void> {
   if (!isDbEnabled() || !UUID_RE.test(listingId)) return;
+  // Only cars from the market the user is in can be saved there.
+  if (!(await idsInActiveMarket([listingId])).length) return;
   await db
     .insert(savedListings)
     .values({ userId, listingId })
     .onConflictDoNothing();
+}
+
+/** The subset of ids that are real listings in the active market. */
+async function idsInActiveMarket(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const market = await getActiveMarketCode();
+  const rows = await db
+    .select({ id: listings.id })
+    .from(listings)
+    .where(and(inArray(listings.id, ids), eq(listings.countryCode, market)));
+  const ok = new Set(rows.map((r) => r.id));
+  return ids.filter((id) => ok.has(id));
 }
 
 /** Remove a saved listing for a user. */
@@ -67,7 +81,9 @@ export async function mergeSaved(
   listingIds: string[],
 ): Promise<void> {
   if (!isDbEnabled()) return;
-  const ids = [...new Set(listingIds)].filter((id) => UUID_RE.test(id));
+  const ids = await idsInActiveMarket(
+    [...new Set(listingIds)].filter((id) => UUID_RE.test(id)),
+  );
   if (ids.length === 0) return;
   await db
     .insert(savedListings)

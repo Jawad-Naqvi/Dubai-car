@@ -220,6 +220,7 @@ export async function backfillOrgForUser(
       userId: user.id,
       type: "dealer",
       name: d.businessName,
+      countryCode: d.countryCode,
       dealerId: d.id,
       // Carry the existing KYC verdict across so nobody is re-reviewed.
       status: d.isVerified
@@ -240,6 +241,7 @@ export async function backfillOrgForUser(
     userId: user.id,
     type: "buyer",
     name: user.name || user.email || "Buyer",
+    countryCode: user.homeMarket,
     status: "incomplete",
   });
 }

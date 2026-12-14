@@ -6,6 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { DocUpload } from "@/components/account/doc-upload";
+import { useMarket } from "@/components/market/market-provider";
+import { backUrlToSubmit, idDocCopy, idNumberError } from "@/components/account/id-doc";
+import { MarketBrandName } from "@/components/market/market-brand-name";
 
 const inputCls =
   "w-full h-11 rounded-xl bg-white border border-[#E5E5EA] px-3.5 text-sm text-[#141414] placeholder:text-muted focus:outline-none focus:border-[#141414]/30 focus:ring-2 focus:ring-[#141414]/10";
@@ -18,6 +21,8 @@ const inputCls =
  */
 export function VerifyIdentityForm({ redirectTo = "/dashboard" }: { redirectTo?: string }) {
   const router = useRouter();
+  const market = useMarket();
+  const doc = idDocCopy(market);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     emiratesIdNumber: "",
@@ -29,12 +34,18 @@ export function VerifyIdentityForm({ redirectTo = "/dashboard" }: { redirectTo?:
     setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async () => {
-    if (!form.emiratesIdNumber.trim()) {
-      toast.error("Emirates ID number is required.");
+    const idErr = idNumberError(market, form.emiratesIdNumber);
+    if (idErr) {
+      toast.error(idErr);
       return;
     }
-    if (!form.emiratesIdFrontUrl || !form.emiratesIdBackUrl) {
-      toast.error("Please upload both the front and back of your Emirates ID.");
+    if (doc.twoSided) {
+      if (!form.emiratesIdFrontUrl || !form.emiratesIdBackUrl) {
+        toast.error(`Please upload both the front and back of your ${doc.label}.`);
+        return;
+      }
+    } else if (!form.emiratesIdFrontUrl) {
+      toast.error(`Please upload a scan of your ${doc.label}.`);
       return;
     }
     setBusy(true);
@@ -42,7 +53,14 @@ export function VerifyIdentityForm({ redirectTo = "/dashboard" }: { redirectTo?:
       const res = await fetch("/api/account/verify-id", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          emiratesIdBackUrl: backUrlToSubmit(
+            market,
+            form.emiratesIdFrontUrl,
+            form.emiratesIdBackUrl,
+          ),
+        }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
@@ -66,9 +84,9 @@ export function VerifyIdentityForm({ redirectTo = "/dashboard" }: { redirectTo?:
           <ShieldCheck className="h-4 w-4" />
         </span>
         <div>
-          <h2 className="text-base font-bold text-[#141414]">Verify your Emirates ID</h2>
+          <h2 className="text-base font-bold text-[#141414]">Verify your {doc.label}</h2>
           <p className="text-xs text-secondary">
-            Required once — then you can both buy and sell on DXB Motors.
+            Required once — then you can both buy and sell on <MarketBrandName />.
           </p>
         </div>
       </div>
@@ -76,26 +94,30 @@ export function VerifyIdentityForm({ redirectTo = "/dashboard" }: { redirectTo?:
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="sm:col-span-2">
           <label className="block text-xs font-medium text-[#141414] mb-1">
-            Emirates ID number *
+            {doc.label} number *
           </label>
           <input
             value={form.emiratesIdNumber}
             onChange={(e) => set("emiratesIdNumber")(e.target.value)}
-            placeholder="784-XXXX-XXXXXXX-X"
-            inputMode="numeric"
+            placeholder={doc.numberPlaceholder}
+            inputMode={doc.numberInputMode}
             className={inputCls}
           />
         </div>
-        <DocUpload
-          label="Emirates ID — front"
-          value={form.emiratesIdFrontUrl}
-          onChange={set("emiratesIdFrontUrl")}
-        />
-        <DocUpload
-          label="Emirates ID — back"
-          value={form.emiratesIdBackUrl}
-          onChange={set("emiratesIdBackUrl")}
-        />
+        <div className={doc.twoSided ? undefined : "sm:col-span-2"}>
+          <DocUpload
+            label={doc.twoSided ? `${doc.label} — front` : doc.label}
+            value={form.emiratesIdFrontUrl}
+            onChange={set("emiratesIdFrontUrl")}
+          />
+        </div>
+        {doc.twoSided && (
+          <DocUpload
+            label={`${doc.label} — back`}
+            value={form.emiratesIdBackUrl}
+            onChange={set("emiratesIdBackUrl")}
+          />
+        )}
       </div>
 
       <Button variant="gold" size="lg" className="mt-6 w-full" onClick={submit} disabled={busy}>
@@ -103,7 +125,7 @@ export function VerifyIdentityForm({ redirectTo = "/dashboard" }: { redirectTo?:
         {busy ? "Verifying…" : "Verify identity"}
       </Button>
       <p className="mt-3 text-[11px] text-muted text-center">
-        Your ID is stored securely and only used for verification. One Emirates ID can be linked to a
+        Your ID is stored securely and only used for verification. One {doc.label} can be linked to a
         single account.
       </p>
     </div>

@@ -13,6 +13,7 @@ import { bust } from "./revalidate";
 import { isListingFeeEnabled, computeListingFee } from "./listing-fee";
 import type { CurrentUser } from "./users";
 import { getActiveMarketCode } from "@/lib/market-active";
+import { formatMoneyFor, getMarket } from "@/lib/market";
 
 export const listingInputSchema = z.object({
   make: z.string().min(1, "Make is required"),
@@ -21,7 +22,7 @@ export const listingInputSchema = z.object({
   year: z.coerce.number().int().min(1980).max(2027),
   kms: z.coerce.number().int().min(0).max(1_000_000),
   // Quote-only stock carries no public price, so 0 is allowed there.
-  priceAED: z.coerce.number().int().min(0).max(50_000_000),
+  priceAED: z.coerce.number().int().min(0).max(1_000_000_000),
   /** Purchase configuration — decides the buyer's CTAs on the listing page. */
   saleMode: z.enum(["retail", "both", "quote_only"]).optional(),
   bulkMinQty: z.coerce.number().int().min(2).max(999).optional(),
@@ -57,14 +58,16 @@ export const draftInputSchema = listingInputSchema.partial().extend({
   model: z.string().min(1, "Add a model before saving a draft"),
   year: z.coerce.number().int().min(1980).max(2027).optional(),
   kms: z.coerce.number().int().min(0).max(1_000_000).optional(),
-  priceAED: z.coerce.number().int().min(0).max(50_000_000).optional(),
+  priceAED: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
   emirate: z.string().optional(),
 }).transform((d) => ({
   ...d,
   year: d.year ?? new Date().getFullYear(),
   kms: d.kms ?? 0,
   priceAED: d.priceAED ?? 0,
-  emirate: d.emirate || "Dubai",
+  // Empty rather than a UAE default: an India draft must not be filed under
+  // "Dubai". The owner picks the location before publishing.
+  emirate: d.emirate || "",
 })) as unknown as typeof listingInputSchema;
 
 export interface CreateListingResult {
@@ -103,6 +106,7 @@ export async function createListing(
 
   if (!isDbEnabled()) {
     const store = demoStore();
+    const demoCountry = user?.homeMarket ?? (await getActiveMarketCode());
     const listing: DemoListing = {
       id: demoId("L"),
       slug,
@@ -115,9 +119,10 @@ export async function createListing(
       bodyType: input.bodyType ?? "—",
       fuel: input.fuel ?? "—",
       transmission: input.transmission ?? "—",
-      regionalSpec: input.regionalSpec ?? "GCC",
+      regionalSpec: input.regionalSpec ?? (demoCountry === "AE" ? "GCC" : ""),
       exteriorColor: input.colorExterior ?? "—",
       emirate: input.emirate,
+      countryCode: demoCountry,
       dealer: {
         id: user?.id ?? "private",
         slug: "private-seller",
@@ -128,7 +133,7 @@ export async function createListing(
       },
       isFeatured: false,
       isInspected: false,
-      isExportReady: !!input.isExportReady,
+      isExportReady: !!input.isExportReady && getMarket(demoCountry).features.export,
       saleMode: input.saleMode ?? "retail",
       bulkMinQty: input.bulkMinQty ?? 5,
       stockQty: input.stockQty ?? 1,
@@ -177,16 +182,21 @@ export async function createListing(
   // A car belongs to its dealer's market; a private seller's car to the market
   // they're listing from. UAE (no market cookie) resolves to "AE", exactly the
   // column default this used to rely on.
-  const countryCode = dealerCountry ?? (await getActiveMarketCode());
+  const countryCode =
+    dealerCountry ?? user?.homeMarket ?? (await getActiveMarketCode());
+  const idLabel = getMarket(countryCode).idDoc.label;
+  if (!opts.asDraft && input.priceAED < getMarket(countryCode).minListingPrice) {
+    throw new Error(
+      `The asking price looks too low — the minimum is ${formatMoneyFor(getMarket(countryCode).minListingPrice, countryCode)}.`,
+    );
+  }
   // Identity gate: every seller must have an Emirates ID on file (individuals
   // via /verify-identity, dealers via onboarding). Verified dealers are always
   // allowed. This enforces the "Emirates ID required to sell" rule server-side.
   // Drafts are exempt — they're private, so preparing one is always allowed.
   const idOnFile = !!user?.emiratesIdNumber;
   if (!opts.asDraft && !dealerVerified && !idOnFile) {
-    throw new Error(
-      "Please verify your Emirates ID before listing a car.",
-    );
+    throw new Error(`Please verify your ${idLabel} before listing a car.`);
   }
 
   // Integrity gate. Runs BEFORE anything is written: a duplicate live chassis
@@ -201,6 +211,7 @@ export async function createListing(
     year: input.year,
     imageCount: images.length,
     saleMode: input.saleMode,
+    countryCode,
   });
   if (!opts.asDraft && integrity.blocked) {
     throw new Error(integrity.blockingMessage ?? "This listing cannot be published.");
@@ -217,7 +228,7 @@ export async function createListing(
   // told a fee is due; the Stripe webhook flips it to pending_review on payment.
   // Dealers (any dealerId) are exempt — their listings are covered by their tier.
   const feeApplies = !opts.asDraft && isListingFeeEnabled() && !dealerId;
-  const feeAED = feeApplies ? computeListingFee(input.priceAED) : 0;
+  const feeAED = feeApplies ? computeListingFee(input.priceAED, countryCode) : 0;
   const finalStatus = opts.asDraft
     ? "draft"
     : feeApplies
@@ -233,7 +244,15 @@ export async function createListing(
   const peers = await db
     .select({ make: listings.make, model: listings.model, priceAED: listings.priceAED })
     .from(listings)
-    .where(and(eq(listings.make, input.make), eq(listings.model, input.model)));
+    .where(
+      and(
+        eq(listings.make, input.make),
+        eq(listings.model, input.model),
+        // Same market only: prices are stored in each market's own currency,
+        // so an INR price must never be rated against AED peers.
+        eq(listings.countryCode, countryCode),
+      ),
+    );
   const dealRating = computeDealRating(
     { make: input.make, model: input.model, priceAED: input.priceAED },
     [...peers, { make: input.make, model: input.model, priceAED: input.priceAED }],
@@ -256,7 +275,8 @@ export async function createListing(
       transmission: input.transmission,
       drivetrain,
       dealRating: dealRating ?? undefined,
-      regionalSpec: input.regionalSpec,
+      // Regional spec (GCC / American / …) is a UAE import concept.
+      regionalSpec: countryCode === "AE" ? input.regionalSpec : null,
       colorExterior: input.colorExterior,
       colorInterior: input.colorInterior,
       emirate: input.emirate,
@@ -266,7 +286,7 @@ export async function createListing(
       cylinders: input.cylinders,
       description: input.description,
       features: input.features ?? [],
-      isExportReady: !!input.isExportReady,
+      isExportReady: !!input.isExportReady && getMarket(countryCode).features.export,
       saleMode: input.saleMode ?? "retail",
       bulkMinQty: input.bulkMinQty ?? 5,
       stockQty: input.stockQty ?? 1,
@@ -360,21 +380,67 @@ export async function publishDraft(
 
   if (!dealerVerified && !user.emiratesIdNumber) {
     throw new Error(
-      "Please verify your Emirates ID to publish this listing. Your draft is saved.",
+      `Please verify your ${getMarket(user.homeMarket).idDoc.label} to publish this listing. Your draft is saved.`,
     );
   }
 
   const [current] = await db
-    .select({ priceAED: listings.priceAED, status: listings.status })
+    .select({
+      priceAED: listings.priceAED,
+      status: listings.status,
+      make: listings.make,
+      model: listings.model,
+      year: listings.year,
+      vin: listings.vin,
+      saleMode: listings.saleMode,
+      countryCode: listings.countryCode,
+      emirate: listings.emirate,
+    })
     .from(listings)
     .where(eq(listings.id, id))
     .limit(1);
   if (!current) throw new Error("Listing not found.");
+  // Only a DRAFT can be published from here. A rejected or archived listing
+  // must not be able to re-enter the queue (or go live) through this door.
+  if (current.status !== "draft") {
+    throw new Error("Only a draft can be published.");
+  }
   if (!(current.priceAED > 0)) {
     throw new Error("Add an asking price before publishing.");
   }
+  if (!current.emirate) {
+    throw new Error(
+      `Choose a ${getMarket(current.countryCode).regionLabel.toLowerCase()} before publishing.`,
+    );
+  }
+  // The per-listing fee applies to drafts too — publishing must not be a way
+  // around it. Paying it moves the listing on via the Stripe webhook.
+  if (isListingFeeEnabled() && !d?.id) {
+    throw new Error("The listing fee is due before this car can be published.");
+  }
+  // Same integrity gate a direct publish goes through (photos, bait price,
+  // duplicate chassis number) — a draft used to skip all of it.
+  const [{ n: imageCount }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(listingMedia)
+    .where(eq(listingMedia.listingId, id));
+  const integrity = await checkListingIntegrity({
+    vin: current.vin,
+    priceAED: current.priceAED,
+    make: current.make,
+    model: current.model,
+    year: current.year,
+    imageCount,
+    saleMode: current.saleMode ?? undefined,
+    excludeListingId: id,
+    countryCode: current.countryCode,
+  });
+  if (integrity.blocked) {
+    throw new Error(integrity.blockingMessage ?? "This listing cannot be published.");
+  }
 
-  const status = dealerVerified ? "active" : "pending_review";
+  const status =
+    dealerVerified && !integrity.needsReview ? "active" : "pending_review";
   await db
     .update(listings)
     .set({
@@ -425,7 +491,7 @@ export async function getEditableListing(
       bodyType: l.bodyType ?? "",
       fuel: l.fuel ?? "",
       transmission: l.transmission ?? "",
-      regionalSpec: l.regionalSpec ?? "GCC",
+      regionalSpec: l.regionalSpec ?? ((l.countryCode ?? "AE") === "AE" ? "GCC" : ""),
       condition: l.isNew ? "New" : "Used",
       colorExterior: l.exteriorColor ?? "",
       colorInterior: "",
@@ -470,7 +536,7 @@ export async function getEditableListing(
     bodyType: row.bodyType ?? "",
     fuel: row.fuel ?? "",
     transmission: row.transmission ?? "",
-    regionalSpec: row.regionalSpec ?? "GCC",
+    regionalSpec: row.regionalSpec ?? ((row.countryCode ?? "AE") === "AE" ? "GCC" : ""),
     condition: row.condition ?? "Used",
     colorExterior: row.colorExterior ?? "",
     colorInterior: row.colorInterior ?? "",
@@ -544,6 +610,7 @@ export async function updateListing(
       sellerId: listings.sellerId,
       dealerId: listings.dealerId,
       slug: listings.slug,
+      countryCode: listings.countryCode,
     })
     .from(listings)
     .where(eq(listings.id, id))
@@ -565,6 +632,7 @@ export async function updateListing(
     input.model,
     input.priceAED,
     id,
+    current.countryCode,
   );
 
   const priceChanged = current.priceAED !== input.priceAED;
@@ -588,7 +656,7 @@ export async function updateListing(
       transmission: input.transmission,
       drivetrain,
       dealRating: dealRating ?? null,
-      regionalSpec: input.regionalSpec,
+      regionalSpec: current.countryCode === "AE" ? input.regionalSpec : null,
       colorExterior: input.colorExterior,
       colorInterior: input.colorInterior,
       emirate: input.emirate,
@@ -597,7 +665,8 @@ export async function updateListing(
       cylinders: input.cylinders,
       description: input.description,
       features: input.features ?? [],
-      isExportReady: !!input.isExportReady,
+      isExportReady:
+        !!input.isExportReady && getMarket(current.countryCode).features.export,
       saleMode: input.saleMode ?? "retail",
       bulkMinQty: input.bulkMinQty ?? 5,
       stockQty: input.stockQty ?? 1,

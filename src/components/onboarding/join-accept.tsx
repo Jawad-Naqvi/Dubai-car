@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
 import { Loader2, ArrowRight, Building2 } from "lucide-react";
+import { useMarket } from "@/components/market/market-provider";
+import { idDocCopy } from "@/components/account/id-doc";
 
 /**
  * Accepts an admin-issued invitation.
@@ -24,6 +26,7 @@ export function JoinAccept({
   locale: string;
 }) {
   const router = useRouter();
+  const doc = idDocCopy(useMarket());
   const [name, setName] = useState(orgName ?? "");
   const [busy, setBusy] = useState(false);
 
@@ -67,7 +70,7 @@ export function JoinAccept({
             />
           </div>
           <span className="mt-1 block text-[11px] text-muted">
-            Use the name on your trade licence so verification is quick.
+            Use the name on your {doc.isUAE ? "trade licence" : doc.businessLabelLower} so verification is quick.
           </span>
         </label>
       )}

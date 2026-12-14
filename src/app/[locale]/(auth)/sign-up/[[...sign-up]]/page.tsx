@@ -2,11 +2,13 @@ import { SignUp } from "@clerk/nextjs";
 import { Link } from "@/i18n/routing";
 import { AuthShell, clerkAuthAppearance } from "@/components/auth/auth-shell";
 import { RoleChoiceCards } from "@/components/auth/role-choice-cards";
+import { getActiveMarket } from "@/lib/market-active";
 
 const ROLE_REDIRECT: Record<string, string> = {
   // Both account types complete identity verification right after signup:
-  //  - Individual → Emirates ID verification (required before selling)
-  //  - Dealer     → Emirates ID + trade license onboarding
+  //  - Individual → government ID verification (required before selling)
+  //  - Dealer     → government ID + business document onboarding
+  //  (which documents is per-market: see Market.idDoc / businessDocLabel)
   // (Legacy "buyer"/"seller" aliases kept so old links keep working.)
   individual: "/verify-identity",
   dealer: "/sell/become-seller",
@@ -22,12 +24,20 @@ export default async function SignUpPage({
 }) {
   const { role } = await searchParams;
   const redirectUrl = role ? ROLE_REDIRECT[role] : undefined;
+  const market = await getActiveMarket();
+  const isUAE = market.code === "AE";
 
   return (
     <AuthShell
       eyebrow="Start your journey"
-      quoteLines={["Buy. Sell.", "Export.", "One Place."]}
-      quoteSub="Join Dubai's yard-forward marketplace — buyers, dealers, and importers on a single platform."
+      quoteLines={
+        isUAE ? ["Buy. Sell.", "Export.", "One Place."] : ["Buy. Sell.", "Finance.", "One Place."]
+      }
+      quoteSub={
+        isUAE
+          ? "Join Dubai's yard-forward marketplace — buyers, dealers, and importers on a single platform."
+          : `Join ${market.brandName} — buyers, dealers and private sellers across ${market.name} on a single platform.`
+      }
       title="Create Account"
       subtitle={
         redirectUrl

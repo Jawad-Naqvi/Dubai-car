@@ -214,6 +214,15 @@ export const makeModels: Record<string, string[]> = {
   Infiniti: [
     "Q50", "Q60", "QX50", "QX55", "QX60", "QX80",
   ],
+  // India-market makes (home search / sell pickers). Full lists: car-models.ts
+  "Maruti Suzuki": [
+    "Swift", "Baleno", "Dzire", "Wagon R", "Brezza", "Ertiga", "Alto K10",
+    "Fronx", "Grand Vitara", "Celerio", "Ciaz", "XL6",
+  ],
+  Tata: ["Nexon", "Punch", "Harrier", "Safari", "Tiago", "Altroz", "Tigor", "Curvv"],
+  Mahindra: [
+    "XUV700", "Scorpio-N", "Thar", "XUV300", "XUV 3XO", "Bolero", "Scorpio Classic",
+  ],
 };
 
 export const bodyTypes = [

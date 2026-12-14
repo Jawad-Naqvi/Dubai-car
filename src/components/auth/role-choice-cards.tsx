@@ -1,5 +1,9 @@
+"use client";
+
 import { Link } from "@/i18n/routing";
 import { User, Building2 } from "lucide-react";
+import { useMarket } from "@/components/market/market-provider";
+import { idDocCopy } from "@/components/account/id-doc";
 
 /**
  * Account-type choice cards: Individual vs Dealer. Shared between the sign-up
@@ -10,6 +14,7 @@ import { User, Building2 } from "lucide-react";
  * provides a trade license and gets the dealer workspace (inventory, analytics).
  */
 export function RoleChoiceCards({ compact = false }: { compact?: boolean }) {
+  const doc = idDocCopy(useMarket());
   return (
     <div className="flex flex-col gap-3">
       <Link
@@ -23,7 +28,7 @@ export function RoleChoiceCards({ compact = false }: { compact?: boolean }) {
           <span className="block text-sm font-bold text-[#141414]">I&apos;m an Individual</span>
           {!compact && (
             <span className="block text-xs text-secondary mt-0.5">
-              Buy and sell cars — verify once with your Emirates ID
+              Buy and sell cars — verify once with your {doc.label}
             </span>
           )}
         </span>
@@ -39,7 +44,7 @@ export function RoleChoiceCards({ compact = false }: { compact?: boolean }) {
           <span className="block text-sm font-bold text-[#141414]">I&apos;m a Dealer</span>
           {!compact && (
             <span className="block text-xs text-secondary mt-0.5">
-              Sell inventory at scale — Emirates ID + trade license verification
+              Sell inventory at scale — {doc.label} + {doc.businessLabelLower} verification
             </span>
           )}
         </span>

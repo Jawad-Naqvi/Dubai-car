@@ -1,8 +1,22 @@
+import { redirect } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
+import { isAdminAllowed } from "@/lib/data/users";
 
 export const dynamic = "force-dynamic";
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default async function AdminLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  // Authoritative admin gate. Middleware does a fast pre-check when the
+  // session token carries the role; this is the check that always runs.
+  if (!(await isAdminAllowed())) {
+    const { locale } = await params;
+    redirect(`/${locale}/dashboard`);
+  }
   return (
     // No `overflow-x-hidden` here: it computes overflow-y:auto, making this a
     // scroll container that breaks the sidebar's `position: sticky`.

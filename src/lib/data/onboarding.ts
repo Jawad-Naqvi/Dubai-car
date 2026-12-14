@@ -1,4 +1,5 @@
 import "server-only";
+import { patchClerkMetadata } from "@/lib/clerk-user";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { identityDocuments, organizations, users } from "@/lib/db/schema";
@@ -156,7 +157,9 @@ export async function chooseAccountType(input: {
     userId: user.id,
     type,
     name,
-    countryCode: input.countryCode ?? "AE",
+    // The account's home market — not a client-supplied value and not a
+    // default. (`input.countryCode` is accepted for API compatibility only.)
+    countryCode: user.homeMarket,
     // A buyer needs nothing more to browse and buy; a dealer owes documents.
     status: type === "buyer" ? "active" : "incomplete",
   });
@@ -187,10 +190,7 @@ export async function chooseAccountType(input: {
   if (type === "dealer" && user.role !== "dealer" && user.role !== "admin") {
     await db.update(users).set({ role: "dealer" }).where(eq(users.id, user.id));
     try {
-      const client = await clerkClient();
-      await client.users.updateUserMetadata(user.clerkId, {
-        publicMetadata: { role: "dealer" },
-      });
+      await patchClerkMetadata(user.clerkId, { role: "dealer" });
     } catch {
       // The DB role is authoritative for this request; Clerk reconciles later.
     }

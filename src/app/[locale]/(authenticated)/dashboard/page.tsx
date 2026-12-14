@@ -3,7 +3,8 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BuyerStats } from "@/components/dashboard/buyer-stats";
-import { formatAED } from "@/lib/utils";
+import { formatMoney, type Market } from "@/lib/market";
+import { getActiveMarket } from "@/lib/market-active";
 import {
   getDashboardStats,
   getDealerContext,
@@ -94,6 +95,7 @@ export default async function DashboardPage({
 async function DealerOverview() {
   const user = await getOrSyncUser().catch(() => null);
   const dealer = await getCurrentDealer().catch(() => null);
+  const market = await getActiveMarket();
   const [ctx, stats, inventory, leads, quotes, orders] = await Promise.all([
     getDealerContext(),
     getDashboardStats(),
@@ -110,6 +112,15 @@ async function DealerOverview() {
   const openOrders = orders.filter((o) =>
     ["pending", "confirmed", "in_progress"].includes(o.status),
   );
+
+  // "Trade license" reads lower-case mid-sentence; acronyms ("GST …") stay.
+  const businessDoc = /^[A-Z]{2,}/.test(market.businessDocLabel)
+    ? market.businessDocLabel
+    : market.businessDocLabel.toLowerCase();
+
+  // Plan price in the ACTIVE market's currency (the tier table is AED-only).
+  const planPrice =
+    market.planPrices[ctx.tier as keyof Market["planPrices"]] ?? ctx.monthlyAED;
 
   const quotaPct =
     ctx.listingQuota === Infinity
@@ -159,7 +170,7 @@ async function DealerOverview() {
               <p className="mt-1 text-xs text-secondary">
                 {ctx.kycStatus === "rejected"
                   ? "Your documents need an update. Resubmit to get verified and go live."
-                  : "You can set up inventory and your profile now. New listings stay in review until our team verifies your Emirates ID and trade license — usually within 1–2 business days."}
+                  : `You can set up inventory and your profile now. New listings stay in review until our team verifies your ${market.idDoc.label} and ${businessDoc} — usually within 1–2 business days.`}
               </p>
             </div>
             <Button
@@ -231,7 +242,7 @@ async function DealerOverview() {
                         {LEAD_LABELS[l.type] ?? l.type}
                       </td>
                       <td className="px-4 py-2.5 text-xs text-[#8136B2]">
-                        {l.feeAED ? formatAED(l.feeAED) : "—"}
+                        {l.feeAED ? formatMoney(l.feeAED, market) : "—"}
                       </td>
                       <td className="px-4 py-2.5">
                         <Badge tone={l.status === "new" ? "new" : "verified"}>
@@ -253,7 +264,7 @@ async function DealerOverview() {
               <div className="mt-4 flex items-baseline gap-2">
                 <span className="text-base font-bold">{ctx.tierName}</span>
                 <span className="text-xs text-muted">
-                  {ctx.monthlyAED ? `AED ${ctx.monthlyAED} / mo` : "Free"}
+                  {planPrice ? `${formatMoney(planPrice, market)} / mo` : "Free"}
                 </span>
               </div>
               <div className="mt-4 text-xs text-secondary">
@@ -357,7 +368,7 @@ async function DealerOverview() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-xs truncate">{l.title}</div>
-                  <div className="text-xs text-muted">DXB-{l.id}</div>
+                  <div className="text-xs text-muted">{market.refPrefix}-{l.id}</div>
                 </div>
                 <div className="hidden md:flex items-center gap-1 text-xs text-secondary">
                   <Eye className="h-3.5 w-3.5 text-muted" />
@@ -368,7 +379,7 @@ async function DealerOverview() {
                   {l.inquiryCount}
                 </div>
                 <div className="text-base font-bold text-[#141414]">
-                  {formatAED(l.priceAED)}
+                  {formatMoney(l.priceAED, market)}
                 </div>
               </div>
             ))}
@@ -558,25 +569,36 @@ async function BuyerOverview({ locale }: { locale: "en" | "ar" }) {
    ========================================================================= */
 async function B2BOverview() {
   const user = await getOrSyncUser().catch(() => null);
+  const market = await getActiveMarket();
+  // Export / freight is not offered in every market — hide its tiles, panels
+  // and links entirely there rather than show another market's workflow.
+  const canExport = market.features.export;
   const [buyer, inquiries] = await Promise.all([
     user ? getB2BBuyerForUser(user.id).catch(() => null) : Promise.resolve(null),
-    user ? getExportInquiriesForUser(user.id).catch(() => []) : Promise.resolve([]),
+    user && canExport
+      ? getExportInquiriesForUser(user.id).catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   const verified = buyer?.isVerified ?? false;
+  const b2bDoc = /^[A-Z]{2,}/.test(market.businessDocLabel)
+    ? market.businessDocLabel
+    : market.businessDocLabel.toLowerCase();
   const docCount = inquiries.reduce((acc, i) => acc + i.docRequests.length, 0);
 
-  const tiles = [
-    { label: "Export inquiries", value: inquiries.length, icon: Ship },
-    { label: "Watchlist", value: "—", icon: Heart },
-    { label: "Documents", value: docCount, icon: FileText },
-  ];
+  const tiles = canExport
+    ? [
+        { label: "Export inquiries", value: inquiries.length, icon: Ship },
+        { label: "Watchlist", value: "—", icon: Heart },
+        { label: "Documents", value: docCount, icon: FileText },
+      ]
+    : [{ label: "Watchlist", value: "—", icon: Heart }];
 
   return (
     <>
       <DashboardHeader
-        title="Export desk"
-        subtitle={buyer?.companyName ?? "B2B importer"}
+        title={canExport ? "Export desk" : "Business desk"}
+        subtitle={buyer?.companyName ?? (canExport ? "B2B importer" : "Business buyer")}
       />
 
       <main className="p-5 space-y-4">
@@ -596,7 +618,11 @@ async function B2BOverview() {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-semibold">
-                {verified ? "Verified importer" : "Verification pending"}
+                {verified
+                  ? canExport
+                    ? "Verified importer"
+                    : "Verified business buyer"
+                  : "Verification pending"}
               </h2>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -610,8 +636,10 @@ async function B2BOverview() {
             </div>
             <p className="mt-1 text-xs text-secondary">
               {verified
-                ? "Your trade license is verified. You can request export docs and submit inquiries."
-                : "Our team is reviewing your trade license. You can still browse and build a watchlist while you wait."}
+                ? canExport
+                  ? "Your trade license is verified. You can request export docs and submit inquiries."
+                  : `Your ${b2bDoc} is verified. You can request bulk quotes and place orders.`
+                : `Our team is reviewing your ${b2bDoc}. You can still browse and build a watchlist while you wait.`}
             </p>
           </div>
         </div>
@@ -631,7 +659,14 @@ async function B2BOverview() {
         </div>
 
         {/* Recent inquiries + quick actions */}
-        <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-4">
+        <div
+          className={
+            canExport
+              ? "grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-4"
+              : "grid grid-cols-1 gap-4"
+          }
+        >
+          {canExport && (
           <div className="rounded-2xl bg-white border border-[#E5E5EA] shadow-card overflow-hidden">
             <div className="flex items-center justify-between p-4 border-b border-[#E5E5EA]">
               <div>
@@ -677,23 +712,41 @@ async function B2BOverview() {
               </div>
             )}
           </div>
+          )}
 
           <div className="rounded-2xl bg-white border border-[#E5E5EA] shadow-card p-4">
             <h3 className="font-semibold">Quick actions</h3>
-            <div className="mt-4 space-y-2">
-              <Button asChild variant="gold" size="md" className="w-full justify-start">
-                <Link href="/export">
-                  <Ship className="h-4 w-4" />
-                  Start an export inquiry
-                </Link>
-              </Button>
-              <Button asChild variant="ghost" size="md" className="w-full justify-start">
-                <Link href="/buy?exportReady=true">Browse export-ready cars</Link>
-              </Button>
-              <Button asChild variant="ghost" size="md" className="w-full justify-start">
-                <Link href="/dashboard/documents">Document center</Link>
-              </Button>
-            </div>
+            {canExport ? (
+              <div className="mt-4 space-y-2">
+                <Button asChild variant="gold" size="md" className="w-full justify-start">
+                  <Link href="/export">
+                    <Ship className="h-4 w-4" />
+                    Start an export inquiry
+                  </Link>
+                </Button>
+                <Button asChild variant="ghost" size="md" className="w-full justify-start">
+                  <Link href="/buy?exportReady=true">Browse export-ready cars</Link>
+                </Button>
+                <Button asChild variant="ghost" size="md" className="w-full justify-start">
+                  <Link href="/dashboard/documents">Document center</Link>
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-2">
+                <Button asChild variant="gold" size="md" className="w-full justify-start">
+                  <Link href="/buy">
+                    <Search className="h-4 w-4" />
+                    Browse inventory
+                  </Link>
+                </Button>
+                <Button asChild variant="ghost" size="md" className="w-full justify-start">
+                  <Link href="/dashboard/quotes">Quote requests</Link>
+                </Button>
+                <Button asChild variant="ghost" size="md" className="w-full justify-start">
+                  <Link href="/dashboard/orders">My orders</Link>
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </main>
