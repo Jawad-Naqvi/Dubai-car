@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createReport } from "@/lib/data/reports";
 import { getOrSyncUser } from "@/lib/data/users";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { isListingInActiveMarket } from "@/lib/data/listings";
 
 export const runtime = "nodejs";
 
@@ -26,6 +27,11 @@ export async function POST(
   const body = await req.json().catch(() => ({}));
   if (!body?.reason) {
     return NextResponse.json({ error: "reason required" }, { status: 400 });
+  }
+  // A report belongs to the market of the car; the other market's inventory
+  // is not reachable from here.
+  if (!(await isListingInActiveMarket(id).catch(() => false))) {
+    return NextResponse.json({ error: "Listing not found." }, { status: 404 });
   }
   const user = await getOrSyncUser().catch(() => null);
 

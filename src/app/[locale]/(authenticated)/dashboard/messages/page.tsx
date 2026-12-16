@@ -1,5 +1,6 @@
 import { DashboardHeader } from "@/components/dashboard/header";
 import { ChatInbox } from "@/components/chat/chat-inbox";
+import { getActiveMarket } from "@/lib/market-active";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +15,17 @@ export default async function MessagesPage({
   searchParams: Promise<{ c?: string }>;
 }) {
   const { c } = await searchParams;
+  const market = await getActiveMarket();
 
   return (
     <>
       <DashboardHeader
         title="Messages"
-        subtitle="Your conversations with sellers, buyers and freight partners"
+        subtitle={
+          market.features.export
+            ? "Your conversations with sellers, buyers and freight partners"
+            : "Your conversations with sellers and buyers"
+        }
       />
       <main className="p-5">
         <ChatInbox initialId={c} />

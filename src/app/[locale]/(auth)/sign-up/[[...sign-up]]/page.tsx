@@ -17,13 +17,18 @@ const ROLE_REDIRECT: Record<string, string> = {
 };
 
 export default async function SignUpPage({
+  params,
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
   searchParams: Promise<{ role?: string }>;
 }) {
   const { role } = await searchParams;
-  const redirectUrl = role ? ROLE_REDIRECT[role] : undefined;
+  const { locale } = await params;
+  // Keep the visitor's language: without the prefix the app first tried the
+  // un-prefixed path, failed, and fell back to a full reload in English.
+  const redirectUrl =
+    role && ROLE_REDIRECT[role] ? `/${locale}${ROLE_REDIRECT[role]}` : undefined;
   const market = await getActiveMarket();
   const isUAE = market.code === "AE";
 

@@ -8,9 +8,11 @@ import { LeadForm } from "./lead-form";
 export function SendMessageButton({
   listingId,
   listingTitle,
+  onSent,
 }: {
   listingId: string;
   listingTitle: string;
+  onSent?: (result?: { sellerContact?: { phone: string } }) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -32,7 +34,10 @@ export function SendMessageButton({
           listingId={listingId}
           listingTitle={listingTitle}
           type="inquiry"
-          onDone={() => setOpen(false)}
+          onDone={(result) => {
+            setOpen(false);
+            onSent?.(result);
+          }}
         />
       </Modal>
     </>

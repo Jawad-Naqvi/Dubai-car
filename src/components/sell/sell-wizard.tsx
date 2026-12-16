@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/routing";
 import { toast } from "sonner";
+import { useUser } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ImageUploader } from "@/components/sell/image-uploader";
@@ -170,6 +171,13 @@ export function SellWizard() {
   // instead of piling up duplicates.
   const draftIdRef = useRef<string | null>(null);
   const hydrated = useRef(false);
+
+  // Start the contact step with the account's own name instead of a blank box.
+  const { user: clerkUser } = useUser();
+  const accountName = clerkUser?.fullName ?? "";
+  useEffect(() => {
+    if (accountName) setForm((f) => (f.sellerName ? f : { ...f, sellerName: accountName }));
+  }, [accountName]);
 
   // Restore anything left from a previous attempt, once, on mount.
   useEffect(() => {

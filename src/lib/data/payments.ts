@@ -8,8 +8,8 @@ import { demoStore } from "./demo-store";
 import { getEffectiveDealer, getOrSyncUser } from "./users";
 import { bust } from "./revalidate";
 import { subscriptionTiers } from "@/lib/brand";
-import { computeListingFee } from "./listing-fee";
-import { getMarket } from "@/lib/market";
+import { checkDraftPublishable } from "./listing-write";
+import { getMarket, marketSiteUrl } from "@/lib/market";
 
 export interface InvoiceView {
   id: string;
@@ -35,8 +35,12 @@ function stripeClient(): Stripe {
   return new Stripe(key);
 }
 
-function appUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+/** Where Stripe sends the customer back to — their own market's site. */
+function appUrl(countryCode?: string | null): string {
+  if (!process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_MARKET_HOSTS) {
+    return "http://localhost:3000";
+  }
+  return marketSiteUrl(countryCode);
 }
 
 const TIER_PRICE_ENV: Record<string, string> = {
@@ -129,8 +133,8 @@ export async function startCheckout(
     mode: "subscription",
     customer: customerId,
     line_items: [{ price: priceId, quantity: 1 }],
-    success_url: `${appUrl()}/dashboard/billing?checkout=success`,
-    cancel_url: `${appUrl()}/dashboard/billing?checkout=cancelled`,
+    success_url: `${appUrl(market.code)}/dashboard/billing?checkout=success`,
+    cancel_url: `${appUrl(market.code)}/dashboard/billing?checkout=cancelled`,
     metadata: { dealerId: dealer.id, tier: tierId, market: market.code },
     subscription_data: {
       metadata: { dealerId: dealer.id, tier: tierId, market: market.code },
@@ -184,9 +188,13 @@ export async function startListingFeeCheckout(
   if (listing.status !== "draft") {
     throw new Error("This listing has no fee due.");
   }
+  // The same checks publishing runs (verified identity, price, photos…): a
+  // seller must not be charged for a listing that cannot go to review.
+  const check = await checkDraftPublishable(listing.id, user);
+  if (!check.feeDue) throw new Error("This listing has no fee due.");
   // Charged in the listing's own market currency (AED for UAE, INR for India).
   const feeMarket = getMarket(listing.countryCode);
-  const feeAED = computeListingFee(listing.priceAED, feeMarket.code);
+  const feeAED = check.feeAED;
   const stripe = stripeClient();
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -203,8 +211,8 @@ export async function startListingFeeCheckout(
         quantity: 1,
       },
     ],
-    success_url: `${appUrl()}/dashboard/my-listings?fee=paid`,
-    cancel_url: `${appUrl()}/dashboard/my-listings?fee=cancelled`,
+    success_url: `${appUrl(feeMarket.code)}/dashboard/my-listings?fee=paid`,
+    cancel_url: `${appUrl(feeMarket.code)}/dashboard/my-listings?fee=cancelled`,
     metadata: {
       type: "listing_fee",
       listingId: listing.id,
@@ -227,7 +235,7 @@ export async function startBillingPortal(): Promise<{ url: string }> {
   const stripe = stripeClient();
   const session = await stripe.billingPortal.sessions.create({
     customer: dealer.stripeCustomerId,
-    return_url: `${appUrl()}/dashboard/billing`,
+    return_url: `${appUrl(dealer.countryCode)}/dashboard/billing`,
   });
   return { url: session.url };
 }
@@ -243,9 +251,15 @@ export async function getInvoices(): Promise<InvoiceView[]> {
       createdAt: p.createdAt,
     }));
   }
+  // Only the signed-in account's own payments. (This used to return the last
+  // 100 payments of every dealer in every market.)
+  const [dealer, user] = await Promise.all([getEffectiveDealer(), getOrSyncUser()]);
+  const ownerId = dealer?.userId ?? user?.id;
+  if (!ownerId) return [];
   const rows = await db
     .select()
     .from(payments)
+    .where(eq(payments.userId, ownerId))
     .orderBy(desc(payments.createdAt))
     .limit(100);
   return rows.map((p) => ({
@@ -256,7 +270,9 @@ export async function getInvoices(): Promise<InvoiceView[]> {
     description:
       (p.metadata as { tier?: string } | null)?.tier
         ? `${(p.metadata as { tier?: string }).tier} subscription`
-        : p.type,
+        : (p.metadata as { type?: string } | null)?.type === "listing_fee"
+          ? "Listing fee"
+          : p.type.replace(/_/g, " "),
     createdAt: p.createdAt.toISOString(),
   }));
 }

@@ -3,6 +3,7 @@ import { LeadsInbox } from "@/components/dashboard/leads-inbox";
 import { getLeadsForDealer } from "@/lib/data/leads";
 import { getCurrentDealer, getOrSyncUser } from "@/lib/data/users";
 import { getActiveMarket } from "@/lib/market-active";
+import { formatMoney } from "@/lib/market";
 
 export default async function LeadsPage() {
   // Scope to whoever is signed in: a dealership by its dealer record, a
@@ -19,7 +20,7 @@ export default async function LeadsPage() {
     <>
       <DashboardHeader
         title="Leads inbox"
-        subtitle={`${leads.length} leads · ${market.currency} ${totalFees.toLocaleString(market.numberLocale)} in lead fees`}
+        subtitle={`${leads.length} leads · ${formatMoney(totalFees, market)} in lead fees`}
       />
       <LeadsInbox leads={leads} />
     </>

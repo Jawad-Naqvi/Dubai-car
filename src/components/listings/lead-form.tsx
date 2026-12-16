@@ -1,10 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useUser } from "@clerk/nextjs";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { useMarket } from "@/components/market/market-provider";
+
+/** Fill empty name/email boxes from the signed-in account, once it loads. */
+function useAccountPrefill(
+  apply: (name: string, email: string) => void,
+) {
+  const { user } = useUser();
+  const name = user?.fullName ?? "";
+  const email = user?.primaryEmailAddress?.emailAddress ?? "";
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  useEffect(() => {
+    if (name || email) applyRef.current(name, email);
+  }, [name, email]);
+}
 
 export type LeadType =
   | "inquiry"
@@ -42,7 +57,9 @@ export function LeadForm({
   listingId?: string;
   listingTitle?: string;
   type: LeadType;
-  onDone?: () => void;
+  /** Called after a successful send. `sellerContact` is a private seller's
+   *  number, released by the server in reply to this enquiry. */
+  onDone?: (result?: { sellerContact?: { phone: string } }) => void;
   submitLabel?: string;
 }) {
   const isExport = type === "export_inquiry";
@@ -59,6 +76,10 @@ export function LeadForm({
     quantity: "1",
     shippingPreference: "RoRo",
   });
+
+  useAccountPrefill((name, email) =>
+    setForm((f) => ({ ...f, name: f.name || name, email: f.email || email })),
+  );
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -88,12 +109,13 @@ export function LeadForm({
         }),
       });
       if (!res.ok) throw new Error(await res.text());
+      const result = await res.json().catch(() => ({}));
       toast.success(
         isExport
           ? "Export request sent — our team will email you a quote."
           : "Inquiry sent! The seller will be in touch shortly.",
       );
-      onDone?.();
+      onDone?.(result);
     } catch {
       toast.error("Something went wrong. Please try again.");
     } finally {

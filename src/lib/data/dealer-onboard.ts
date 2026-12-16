@@ -203,7 +203,8 @@ async function notifyApplicationReceived(
   await sendEmail({
     to: email,
     subject: `We've received your ${m.brandName} seller application`,
-    body: `Thanks for applying to sell on ${m.brandName} as "${businessName}". Our team reviews ${m.idDoc.label} and ${m.businessDocLabel.toLowerCase()} documents before approving new sellers — you'll get an email as soon as a decision is made, usually within 1-2 business days.`,
+    body: `Thanks for applying to sell on ${m.brandName} as "${businessName}". Our team reviews ${m.idDoc.label} and ${/^[A-Z]{2,}/.test(m.businessDocLabel) ? m.businessDocLabel : m.businessDocLabel.toLowerCase()} documents before approving new sellers — you'll get an email as soon as a decision is made, usually within 1-2 business days.`,
     label: "kyc application received",
+    countryCode: m.code,
   });
 }

@@ -9,9 +9,15 @@ import { getActiveMarket } from "@/lib/market-active";
 import { getDealerContext } from "@/lib/data/dashboard";
 import { getInvoices, isGatewayEnabled } from "@/lib/data/payments";
 import { Receipt } from "lucide-react";
+import { redirect } from "@/i18n/routing";
+import { getLocale } from "next-intl/server";
+import { getDashboardRole } from "@/lib/data/users";
+import { Suspense } from "react";
+import { PaymentReturnNotice } from "@/components/dashboard/payment-return-notice";
 
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-AE", {
+    timeZone: "UTC",
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -19,6 +25,12 @@ function fmtDate(iso: string) {
 }
 
 export default async function BillingPage() {
+  // Plans and invoices belong to dealer accounts. A buyer / private seller
+  // who opens this address is sent back to their own hub.
+  const role = await getDashboardRole().catch(() => "buyer" as const);
+  if (role !== "dealer" && role !== "admin") {
+    redirect({ href: "/dashboard", locale: await getLocale() });
+  }
   const [ctx, invoices, market] = await Promise.all([
     getDealerContext(),
     getInvoices(),
@@ -28,6 +40,9 @@ export default async function BillingPage() {
   return (
     <>
       <DashboardHeader title="Billing" subtitle="Plan, payment method, invoices" />
+      <Suspense fallback={null}>
+        <PaymentReturnNotice />
+      </Suspense>
 
       <main className="p-5 space-y-4">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">

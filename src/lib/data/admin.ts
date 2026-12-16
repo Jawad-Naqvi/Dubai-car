@@ -10,7 +10,7 @@ import { demoStore } from "./demo-store";
 import { bust } from "./revalidate";
 import { subscriptionTiers } from "@/lib/brand";
 import { sendEmail } from "@/lib/notify";
-import { formatMoney, getMarket } from "@/lib/market";
+import { formatMoney, getMarket, marketSiteUrl } from "@/lib/market";
 import { getActiveMarket, getActiveMarketCode } from "@/lib/market-active";
 
 /*
@@ -320,6 +320,7 @@ export async function approveDealer(id: string): Promise<boolean> {
       subject: `You're approved to sell on ${getMarket(dealer.countryCode).brandName}`,
       body: `Good news — "${dealer.businessName}" has been verified and approved. Sign in and open your dashboard to start listing inventory.`,
       label: "kyc approved",
+      countryCode: dealer.countryCode,
     });
   }
 
@@ -345,8 +346,9 @@ export async function rejectDealer(id: string, reason: string): Promise<boolean>
     await sendEmail({
       to: owner.email,
       subject: `Your ${getMarket(dealer.countryCode).brandName} seller application needs changes`,
-      body: `We couldn't approve "${dealer.businessName}" yet: ${reason}\n\nUpdate your application at /sell/become-seller and resubmit.`,
+      body: `We couldn't approve "${dealer.businessName}" yet: ${reason}\n\nUpdate your application at ${marketSiteUrl(dealer.countryCode)}/sell/become-seller and resubmit.`,
       label: "kyc rejected",
+      countryCode: dealer.countryCode,
     });
   }
 

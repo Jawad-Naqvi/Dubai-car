@@ -1,5 +1,5 @@
 import "server-only";
-import { formatMoneyFor, getMarket } from "@/lib/market";
+import { formatMoneyFor, marketSiteUrl } from "@/lib/market";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { savedSearches, users } from "@/lib/db/schema";
@@ -191,13 +191,14 @@ export async function runSavedSearchAlerts(
             `• ↓    ${l.year} ${l.make} ${l.model} — ${formatMoneyFor(l.priceAED, s.countryCode)} (was ${formatMoneyFor(l.previousPrice!, s.countryCode)})`,
         ),
         "",
-        `See them all: ${process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || getMarket(s.countryCode).url}/buy?${toQueryString(s.query)}`,
+        `See them all: ${marketSiteUrl(s.countryCode)}/buy?${toQueryString(s.query)}`,
       ];
       const sent = await sendEmail({
         to: s.email,
         subject: `${parts.join(" + ")} — ${name}`,
         body: lines.join("\n"),
         label: "saved-search alert",
+        countryCode: s.countryCode,
       });
       if (sent) notified += 1;
     }

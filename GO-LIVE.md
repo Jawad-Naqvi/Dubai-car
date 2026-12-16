@@ -57,9 +57,21 @@ ADMIN_SESSION_TOKEN=<random-secret>
 DATABASE_URL=postgres://...           # Neon (or any Postgres)
 # Mode
 OPEN_DASHBOARDS=false
-# Email (SMTP) — leads, saved-search alerts, finance pre-approvals
-SMTP_HOST=   SMTP_PORT=587   SMTP_USER=   SMTP_PASS=   SMTP_FROM=
+# Markets — one deployment serves the UAE and India (see section 7)
+NEXT_PUBLIC_APP_URL=https://dxbmotors.ae
+NEXT_PUBLIC_MARKET_HOSTS=AE=dxbmotors.ae,IN=motorsindia.in
+# Email (SMTP or RESEND_API_KEY) — leads, orders, quotes, saved-search alerts
+SMTP_HOST=   SMTP_PORT=587   SMTP_USER=   SMTP_PASS=
+SMTP_FROM=DXB Motors <leads@dxbmotors.ae>          # UAE sender
+SMTP_FROM_IN=Motors India <leads@motorsindia.in>   # India sender
 LEADS_NOTIFY_EMAIL=                   # ops fallback recipient
+# WhatsApp alerts (Meta Cloud API) — optional
+WHATSAPP_PHONE_NUMBER_ID=   WHATSAPP_ACCESS_TOKEN=
+# Payments (Stripe) — see section 8
+STRIPE_SECRET_KEY=   STRIPE_WEBHOOK_SECRET=
+STRIPE_PRICE_SILVER=   STRIPE_PRICE_GOLD=   STRIPE_PRICE_PLATINUM=            # AED prices
+STRIPE_PRICE_SILVER_IN=   STRIPE_PRICE_GOLD_IN=   STRIPE_PRICE_PLATINUM_IN=   # INR prices
+LISTING_FEE_ENABLED=false             # true = private sellers pay per listing
 # Crons — protects both /api/catalog/sync AND /api/cron/alerts (saved searches)
 CRON_SECRET=
 # Optional data/imagery providers (see .env.example)
@@ -99,8 +111,65 @@ setup pass away and require Android Studio (Android) and a Mac with Xcode
 
 ## 6. What still needs hardening before scale
 
-- Payments (PayTabs/Stripe) are scaffolded (`/api/payments`) — wire live keys.
-- Email is done (SMTP). Optional: add an SMS/WhatsApp provider for lead alerts.
-- Rate-limiting on public write endpoints (leads, onboarding, b2b register).
+- Payments run through Stripe Checkout (section 8) — add live keys and prices.
+- Email (SMTP/Resend) and WhatsApp (Meta Cloud API) are wired — add credentials.
+- Public write endpoints (leads, orders, quotes, valuation, reports, importer
+  registration) are rate-limited per IP. The limiter is in-memory, so on
+  serverless hosting it is per instance; put a shared store (e.g. Upstash)
+  behind `src/lib/rate-limit.ts` before heavy traffic.
 - Replace the admin PIN with Clerk `admin` role + org RBAC if you want per-admin
   audit identity (the audit log already records actions).
+
+## 7. Two markets: UAE and India
+
+One codebase and one database serve two fully separate storefronts.
+
+| | UAE | India |
+| --- | --- | --- |
+| Brand | DXB Motors | Motors India *(placeholder)* |
+| Currency | AED | INR (lakh grouping) |
+| Languages | English, Arabic | English |
+| Seller documents | Emirates ID + trade license | PAN card + GST certificate *(placeholder)* |
+| Export / freight, instant valuation | yes | no |
+
+- **What decides the market:** a signed-in account's home market first (an
+  account belongs to exactly one market, fixed at sign-up), then the domain,
+  then the visitor's country choice. Admins can switch market in the console.
+- **Domains:** point both domains at the same deployment and list them in
+  `NEXT_PUBLIC_MARKET_HOSTS`. Links in emails, WhatsApp messages and payment
+  return pages then go to the right market's site.
+- **Isolation:** every car, dealer, lead, order, quote, conversation, review,
+  alert and notification carries its market. Pages and APIs only read and
+  write the active market's rows; the other market's cars return "not found".
+- **All per-market values live in one file:** `src/lib/market.ts` (brand,
+  currency, plan prices, fees, documents, support contacts). The India values
+  marked `TODO(client)` are placeholders to confirm before launch: brand name,
+  domain, support email and phone, plan and add-on prices, lead fees
+  (₹499 / ₹999 / ₹1,499), minimum listing price (₹20,000), identity documents,
+  finance rate, office address, and the India legal text on Terms and Privacy.
+- **Clerk:** add `{"metadata": "{{user.public_metadata}}"}` to the session
+  token (Dashboard → Sessions → Customize session token) so role and home
+  market are read without an extra lookup.
+
+## 8. Payments (Stripe)
+
+1. Create the Stripe account, then **six recurring monthly Prices**: Silver,
+   Gold and Platinum in AED, and the same three in INR. Paste their ids into
+   the `STRIPE_PRICE_*` (AED) and `STRIPE_PRICE_*_IN` (INR) variables. India
+   never falls back to the AED prices; without the INR prices, upgrades are
+   simply unavailable in India.
+2. Add a webhook endpoint `https://<your domain>/api/webhooks/stripe` for the
+   events `checkout.session.completed` and `customer.subscription.deleted`,
+   and put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+3. A plan only changes after Stripe's signed confirmation reaches the webhook.
+   The dealer's billing page lists only that dealer's own payments.
+4. Optional per-listing fee for private sellers: `LISTING_FEE_ENABLED=true`.
+   The fee is the greater of a flat minimum (`LISTING_FEE_MIN_AED`, default
+   100; `LISTING_FEE_MIN_INR`, default 999) and `LISTING_FEE_PERCENT` (default
+   0.95) of the asking price, charged in the listing's own currency. An unpaid
+   listing stays a draft; the seller can pay later by opening it and pressing
+   Publish.
+
+Stripe support for INR card payments depends on the Stripe account's country
+and Indian regulations (for example, recurring-payment mandates). Confirm with
+Stripe that the account can charge INR subscriptions before launch.

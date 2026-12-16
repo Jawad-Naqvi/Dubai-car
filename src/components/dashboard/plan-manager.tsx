@@ -114,7 +114,10 @@ export function PlanManager({
                   {t.listings === Infinity ? "Unlimited" : `Up to ${t.listings}`} listings
                 </div>
                 <ul className="mt-3 space-y-1">
-                  {t.features.slice(0, 3).map((f) => (
+                  {t.features
+                    .filter((f) => market.features.export || !/export/i.test(f))
+                    .slice(0, 3)
+                    .map((f) => (
                     <li key={f} className="flex items-start gap-1.5 text-[11px] text-secondary">
                       <Check className="h-3 w-3 text-[#8136B2] mt-0.5 flex-shrink-0" />
                       {f}

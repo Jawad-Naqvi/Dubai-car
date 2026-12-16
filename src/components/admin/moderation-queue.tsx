@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatMoneyFor, getMarket } from "@/lib/market";
+import { formatMoneyFor, getMarket, listingRef } from "@/lib/market";
 import type { ModerationItem } from "@/lib/data/admin";
 import { CheckCircle2, XCircle, Eye, Inbox } from "lucide-react";
 
@@ -89,7 +89,7 @@ export function ModerationQueue({ items }: { items: ModerationItem[] }) {
                 <div className="min-w-0">
                   <h3 className="font-semibold text-xs truncate text-[#141414]">{l.title}</h3>
                   <div className="text-xs text-muted">
-                    {getMarket(l.countryCode).refPrefix}-{l.id} · {l.dealerName}
+                    {listingRef(l.id, l.countryCode)} · {l.dealerName}
                   </div>
                 </div>
                 <div className="flex flex-shrink-0 items-center gap-1.5">

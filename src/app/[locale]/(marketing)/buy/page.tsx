@@ -92,14 +92,15 @@ export default async function BuyPage({
               <MobileFilterBar facets={result.facets} total={result.total} />
               <div className="text-xs text-[#63666A]">
                 <span className="text-[#141414] font-bold">
-                  {result.total.toLocaleString()}
+                  {result.total.toLocaleString("en-US")}
                 </span>{" "}
                 matches
               </div>
             </div>
             <div className="flex items-center gap-2">
               <ViewToggle view={view} />
-              <SaveSearchButton className="hidden sm:inline-flex" />
+              {/* Shown on phones too: the Alerts page tells buyers to tap it here. */}
+              <SaveSearchButton />
             </div>
           </div>
 

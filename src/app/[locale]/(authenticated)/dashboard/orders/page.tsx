@@ -1,4 +1,5 @@
 import { DashboardHeader } from "@/components/dashboard/header";
+import { isDbEnabled } from "@/lib/db/enabled";
 import { OrdersWorkspace } from "@/components/quotes/orders-workspace";
 import { getOrdersForBuyer, getOrdersForDealer } from "@/lib/data/orders";
 import {
@@ -28,6 +29,13 @@ export default async function OrdersPage() {
     : user
       ? await getOrdersForBuyer(user.id).catch(() => [])
       : [];
+  // A private seller is a "buyer" account that also sells its own car. Orders
+  // placed on that car used to be invisible to them — the notification said
+  // "confirm it from your dashboard" and the dashboard showed nothing.
+  const onMyCars =
+    !isSeller && user && isDbEnabled()
+      ? await getOrdersForDealer(undefined, user.id).catch(() => [])
+      : [];
 
   return (
     <>
@@ -39,7 +47,24 @@ export default async function OrdersPage() {
             : "Cars you've reserved and bulk quotes you've accepted"
         }
       />
-      <main className="p-5">
+      <main className="p-5 space-y-8">
+        {onMyCars.length > 0 && (
+          <section>
+            <h2 className="text-sm font-semibold text-[#141414]">
+              Orders on your cars
+            </h2>
+            <p className="mt-1 mb-3 text-xs text-muted">
+              Buyers who reserved a car you listed — confirm and move each one
+              forward.
+            </p>
+            <OrdersWorkspace orders={onMyCars} audience="seller" />
+          </section>
+        )}
+        {onMyCars.length > 0 && (
+          <h2 className="text-sm font-semibold text-[#141414]">
+            Cars you&apos;ve ordered
+          </h2>
+        )}
         <OrdersWorkspace
           orders={orders}
           audience={isSeller ? "seller" : "buyer"}

@@ -54,11 +54,23 @@ export async function GET(
   const mediaMatch = dealer.url.match(MEDIA_ID_RE);
   if (mediaMatch) {
     const [row] = await db
-      .select({ data: mediaAssets.data, mimeType: mediaAssets.mimeType })
+      .select({
+        data: mediaAssets.data,
+        mimeType: mediaAssets.mimeType,
+        ownerUserId: mediaAssets.ownerUserId,
+        visibility: mediaAssets.visibility,
+      })
       .from(mediaAssets)
       .where(eq(mediaAssets.id, mediaMatch[1]))
       .limit(1);
-    if (!row) return new NextResponse("Not found", { status: 404 });
+    // SECURITY: the document fields are free text set by the dealer, so a
+    // dealer could point one at ANOTHER user's private upload and read it
+    // through this route. A private asset is served only when the dealer's
+    // own account uploaded it. (Assets stored before ownership was recorded
+    // are "public" and are readable at /api/media anyway.)
+    if (!row || (row.visibility === "private" && row.ownerUserId !== dealer.userId)) {
+      return new NextResponse("Not found", { status: 404 });
+    }
     const body = new Uint8Array(row.data);
     return new NextResponse(body, {
       headers: {
@@ -69,7 +81,11 @@ export async function GET(
     });
   }
 
-  // R2 (external CDN URL) or local-disk fallback path — redirect. Neither is
-  // reachable without the exact random key, and R2 isn't configured yet.
-  return NextResponse.redirect(dealer.url);
+  // Local-disk fallback path — redirect, same origin only. The field is free
+  // text set by the dealer, so an absolute URL here would let them send the
+  // reviewing admin to any site.
+  if (!/^\/(?!\/)/.test(dealer.url)) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+  return NextResponse.redirect(new URL(dealer.url, req.url));
 }

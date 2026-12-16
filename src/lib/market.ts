@@ -170,6 +170,23 @@ export const MARKETS: Record<MarketCode, Market> = {
   },
 };
 
+/**
+ * Public origin to use in links that leave the app (emails, WhatsApp, payment
+ * return URLs, canonical URLs) for a record that belongs to `countryCode`.
+ *   1. the market's own host from NEXT_PUBLIC_MARKET_HOSTS ("IN=in.example.com")
+ *   2. NEXT_PUBLIC_APP_URL (single shared deployment, staging, localhost)
+ *   3. the market's configured `url`
+ * so on a two-domain deployment an India email links to the India site.
+ */
+export function marketSiteUrl(countryCode?: string | null): string {
+  const market = getMarket(countryCode);
+  for (const pair of (process.env.NEXT_PUBLIC_MARKET_HOSTS ?? "").split(",")) {
+    const [code, name] = pair.split("=").map((x) => x.trim());
+    if (code === market.code && name) return `https://${name.replace(/\/$/, "")}`;
+  }
+  return process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || market.url;
+}
+
 /** UAE is the default so an unset market leaves the site exactly as it is. */
 export const DEFAULT_MARKET: MarketCode = "AE";
 

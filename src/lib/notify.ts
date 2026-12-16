@@ -1,6 +1,7 @@
 import "server-only";
 import { log } from "@/lib/log";
 import nodemailer, { type Transporter } from "nodemailer";
+import { getMarket } from "@/lib/market";
 
 /**
  * Email adapter — supports two providers, chosen by which env vars are set:
@@ -12,7 +13,11 @@ import nodemailer, { type Transporter } from "nodemailer";
  *     Amazon SES SMTP, Mailgun, a VPS postfix, …).
  *
  * Shared:
- *   SMTP_FROM / LEADS_FROM_EMAIL   default From header, e.g. "DXB Motors <leads@dxbmotors.ae>"
+ *   SMTP_FROM / LEADS_FROM_EMAIL   From header for UAE mail, e.g. "DXB Motors <leads@dxbmotors.ae>"
+ *   SMTP_FROM_IN                   From header for India mail, e.g. "Motors India <leads@motorsindia.in>"
+ *                                  (any market: SMTP_FROM_<CODE>). An India email never falls back
+ *                                  to the UAE sender — without SMTP_FROM_IN it uses the India brand
+ *                                  name and support mailbox from src/lib/market.ts.
  *
  * Resend is preferred when both are set. When neither is configured it logs to
  * the server console so lead/alert flows stay observable in dev.
@@ -38,6 +43,7 @@ async function sendViaResend(opts: {
   subject: string;
   body: string;
   replyTo?: string;
+  countryCode?: string;
 }): Promise<boolean> {
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -47,7 +53,7 @@ async function sendViaResend(opts: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: fromAddress(),
+        from: fromAddress(opts.countryCode),
         to: [opts.to],
         subject: opts.subject,
         text: opts.body,
@@ -65,7 +71,13 @@ async function sendViaResend(opts: {
   }
 }
 
-function fromAddress(): string {
+/** From header for a market's mail. Each market sends under its own brand. */
+export function fromAddress(countryCode?: string): string {
+  const market = getMarket(countryCode);
+  if (market.code !== "AE") {
+    const own = process.env[`SMTP_FROM_${market.code}`];
+    return envSet(own) ? own! : `${market.brandName} <${market.supportEmail}>`;
+  }
   return (
     process.env.SMTP_FROM ||
     process.env.LEADS_FROM_EMAIL ||
@@ -102,6 +114,8 @@ export async function sendEmail(opts: {
   body: string;
   replyTo?: string;
   label?: string;
+  /** Market the email belongs to — picks the sender brand. Defaults to UAE. */
+  countryCode?: string;
 }): Promise<boolean> {
   const to = opts.to || process.env.LEADS_NOTIFY_EMAIL;
   if (!isEmailEnabled() || !to) {
@@ -112,11 +126,17 @@ export async function sendEmail(opts: {
   }
   // Prefer Resend when configured, else fall back to SMTP.
   if (envSet(process.env.RESEND_API_KEY)) {
-    return sendViaResend({ to, subject: opts.subject, body: opts.body, replyTo: opts.replyTo });
+    return sendViaResend({
+      to,
+      subject: opts.subject,
+      body: opts.body,
+      replyTo: opts.replyTo,
+      countryCode: opts.countryCode,
+    });
   }
   try {
     await transport().sendMail({
-      from: fromAddress(),
+      from: fromAddress(opts.countryCode),
       to,
       subject: opts.subject,
       text: opts.body,
@@ -136,6 +156,7 @@ export async function sendLeadNotification(opts: {
   body: string;
   /** Buyer's email so the dealer can reply straight to them. */
   replyTo?: string;
+  countryCode?: string;
 }): Promise<void> {
   await sendEmail({ ...opts, label: "lead notification" });
 }

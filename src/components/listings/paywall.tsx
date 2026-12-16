@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { SendMessageButton } from "./send-message-button";
 import { LeadForm } from "./lead-form";
 import { useMarket } from "@/components/market/market-provider";
+import { listingRef } from "@/lib/market";
 
 interface ContactPaywallProps {
   listingId: string;
@@ -34,7 +35,7 @@ function ContactLinks({
     <>
       {dealerPhone && (
         <a
-          href={`tel:+${dealerPhone.replace(/^\+/, "")}`}
+          href={`tel:+${dealerPhone.replace(/[^\d]/g, "")}`}
           className="flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#141414] text-white text-xs font-semibold hover:bg-[#141414]/90 transition-colors w-full"
         >
           <Phone className="h-3 w-3" />
@@ -76,19 +77,37 @@ export function ContactPaywall({
   className,
 }: ContactPaywallProps) {
   const [revealed, setRevealed] = useState(false);
+  // A private seller's number is not in the page: the server hands it over in
+  // reply to the visitor's own enquiry.
+  const [released, setReleased] = useState<string | undefined>();
+  const phone = dealerPhone ?? released;
+  const whatsapp = dealerWhatsapp ?? released;
+  const onSent = (r?: { sellerContact?: { phone: string } }) => {
+    if (r?.sellerContact?.phone) setReleased(r.sellerContact.phone);
+    setRevealed(true);
+  };
+  const sentNote = revealed && !phone && !whatsapp && (
+    <p className="rounded-2xl bg-[#F4F4F6] border border-[#E5E5EA] p-3 text-xs text-[#141414] text-center">
+      Your enquiry has been sent. The seller will contact you on the details
+      you gave.
+    </p>
+  );
   const locale = useLocale();
-  const refPrefix = useMarket().refPrefix;
-  const whatsappMsg = `Hi, I'm interested in the ${listingTitle} (${refPrefix}-${listingId}).`;
+  const marketCode = useMarket().code;
+  const whatsappMsg = `Hi, I'm interested in the ${listingTitle} (${listingRef(listingId, marketCode)}).`;
 
   return (
     <div className={cn("space-y-2", className)}>
       <SignedOut>
         {revealed ? (
-          <ContactLinks
-            dealerPhone={dealerPhone}
-            dealerWhatsapp={dealerWhatsapp}
-            whatsappMsg={whatsappMsg}
-          />
+          <>
+            <ContactLinks
+              dealerPhone={phone}
+              dealerWhatsapp={whatsapp}
+              whatsappMsg={whatsappMsg}
+            />
+            {sentNote}
+          </>
         ) : (
           <div className="rounded-2xl bg-[#F4F4F6] border border-[#E5E5EA] shadow-card p-3">
             <div className="flex items-center gap-1.5 mb-2.5">
@@ -102,7 +121,7 @@ export function ContactPaywall({
               listingTitle={listingTitle}
               type="contact_unlock"
               submitLabel="Reveal contact →"
-              onDone={() => setRevealed(true)}
+              onDone={onSent}
             />
             <p className="mt-2 text-[10px] text-muted text-center leading-relaxed">
               No account needed.{" "}
@@ -120,12 +139,17 @@ export function ContactPaywall({
 
       <SignedIn>
         <ContactLinks
-          dealerPhone={dealerPhone}
-          dealerWhatsapp={dealerWhatsapp}
+          dealerPhone={phone}
+          dealerWhatsapp={whatsapp}
           whatsappMsg={whatsappMsg}
         />
+        {sentNote}
         {/* Always available — creates a lead that IS delivered to the seller. */}
-        <SendMessageButton listingId={listingId} listingTitle={listingTitle} />
+        <SendMessageButton
+          listingId={listingId}
+          listingTitle={listingTitle}
+          onSent={onSent}
+        />
       </SignedIn>
     </div>
   );

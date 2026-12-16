@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
-import { eq, sql, and } from "drizzle-orm";
+import { eq, sql, and, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { listings, listingMedia, dealers, priceHistory } from "@/lib/db/schema";
+import { listings, listingMedia, dealers, priceHistory, users } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
 import { checkListingIntegrity } from "./integrity";
 import { slugify } from "@/lib/utils";
@@ -312,6 +312,16 @@ export async function createListing(
       .update(dealers)
       .set({ listingQuotaUsed: sql`${dealers.listingQuotaUsed} + 1` })
       .where(eq(dealers.id, dealerId));
+  } else if (user && input.sellerPhone?.trim()) {
+    // A private seller's contact number from the sell form. It used to be
+    // required and then thrown away, so buyers who "revealed" the contact got
+    // nothing and the seller never got a WhatsApp alert. Kept on the account
+    // (never on the public listing) and only when none is on file yet.
+    await db
+      .update(users)
+      .set({ phone: input.sellerPhone.trim().slice(0, 32) })
+      .where(and(eq(users.id, user.id), isNull(users.phone)))
+      .catch(() => {});
   }
 
   bust("listings");
@@ -362,7 +372,7 @@ export interface EditableListing {
 export async function publishDraft(
   id: string,
   user: CurrentUser,
-): Promise<{ status: string }> {
+): Promise<{ status: string; feeRequired?: boolean; feeAED?: number }> {
   if (!isDbEnabled()) {
     const listing = demoStore().newListings.find((l) => l.id === id);
     if (!listing) throw new Error("Listing not found.");
@@ -371,6 +381,45 @@ export async function publishDraft(
     return { status: "pending_review" };
   }
 
+  const check = await checkDraftPublishable(id, user);
+  // The per-listing fee applies to drafts too — publishing must not be a way
+  // around it. The draft stays a draft; the caller sends the seller to
+  // checkout and the Stripe webhook moves the listing on once it is paid.
+  if (check.feeDue) {
+    return { status: "draft", feeRequired: true, feeAED: check.feeAED };
+  }
+
+  const status =
+    check.dealerVerified && !check.needsReview ? "active" : "pending_review";
+  await db
+    .update(listings)
+    .set({
+      status,
+      updatedAt: new Date(),
+      ...(status === "active" ? { publishedAt: new Date() } : {}),
+    })
+    .where(eq(listings.id, id));
+  bust("listings");
+  return { status };
+}
+
+/**
+ * Every gate a draft must pass before it may leave "draft": verified identity,
+ * a price and location, and the listing-integrity rules (photos, bait price,
+ * duplicate chassis number). Throws with a message for the seller when one
+ * fails. Shared by publishing and by listing-fee checkout, so paying the fee
+ * can never carry an unverifiable or incomplete draft into the review queue.
+ */
+export async function checkDraftPublishable(
+  id: string,
+  user: CurrentUser,
+): Promise<{
+  dealerVerified: boolean;
+  needsReview: boolean;
+  feeDue: boolean;
+  feeAED: number;
+  countryCode: string;
+}> {
   const [d] = await db
     .select({ id: dealers.id, isVerified: dealers.isVerified })
     .from(dealers)
@@ -413,11 +462,6 @@ export async function publishDraft(
       `Choose a ${getMarket(current.countryCode).regionLabel.toLowerCase()} before publishing.`,
     );
   }
-  // The per-listing fee applies to drafts too — publishing must not be a way
-  // around it. Paying it moves the listing on via the Stripe webhook.
-  if (isListingFeeEnabled() && !d?.id) {
-    throw new Error("The listing fee is due before this car can be published.");
-  }
   // Same integrity gate a direct publish goes through (photos, bait price,
   // duplicate chassis number) — a draft used to skip all of it.
   const [{ n: imageCount }] = await db
@@ -439,18 +483,14 @@ export async function publishDraft(
     throw new Error(integrity.blockingMessage ?? "This listing cannot be published.");
   }
 
-  const status =
-    dealerVerified && !integrity.needsReview ? "active" : "pending_review";
-  await db
-    .update(listings)
-    .set({
-      status,
-      updatedAt: new Date(),
-      ...(status === "active" ? { publishedAt: new Date() } : {}),
-    })
-    .where(eq(listings.id, id));
-  bust("listings");
-  return { status };
+  const feeDue = isListingFeeEnabled() && !d?.id;
+  return {
+    dealerVerified,
+    needsReview: !!integrity.needsReview,
+    feeDue,
+    feeAED: feeDue ? computeListingFee(current.priceAED, current.countryCode) : 0,
+    countryCode: current.countryCode,
+  };
 }
 
 /**

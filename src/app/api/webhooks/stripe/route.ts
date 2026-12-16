@@ -57,7 +57,14 @@ export async function POST(req: Request) {
         .update(listings)
         .set({ status: "pending_review" })
         .where(and(eq(listings.id, listingId), eq(listings.status, "draft")));
+      // Tie the payment to the seller so it shows in their own billing history.
+      const [paidListing] = await db
+        .select({ sellerId: listings.sellerId })
+        .from(listings)
+        .where(eq(listings.id, listingId))
+        .limit(1);
       await db.insert(payments).values({
+        userId: paidListing?.sellerId ?? undefined,
         amountAED: Math.round((session.amount_total ?? 0) / 100),
         type: "featured_listing",
         gateway: "stripe",

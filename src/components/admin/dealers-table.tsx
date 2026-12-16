@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { BadgeCheck, Search, FileText, IdCard, Loader2 } from "lucide-react";
 import type { AdminDealer } from "@/lib/data/admin";
+import { useMarket } from "@/components/market/market-provider";
 
 const TIER_TONE: Record<string, "featured" | "new" | "neutral"> = {
   platinum: "featured",
@@ -58,6 +59,9 @@ function DocLink({
 }
 
 export function DealersTable({ dealers }: { dealers: AdminDealer[] }) {
+  // Document names follow the market being reviewed (Emirates ID / trade
+  // license in the UAE, PAN card / GST certificate in India).
+  const market = useMarket();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<TabKey>("pending");
@@ -208,9 +212,11 @@ export function DealersTable({ dealers }: { dealers: AdminDealer[] }) {
                     {d.emiratesIdNumber}
                   </span>
                 )}
-                <DocLink dealerId={d.id} field="emiratesIdFront" label="ID front" available={d.hasEmiratesIdFront} />
-                <DocLink dealerId={d.id} field="emiratesIdBack" label="ID back" available={d.hasEmiratesIdBack} />
-                <DocLink dealerId={d.id} field="tradeLicense" label="trade license" available={d.hasTradeLicenseDoc} />
+                <DocLink dealerId={d.id} field="emiratesIdFront" label={market.idDoc.twoSided ? `${market.idDoc.label} front` : market.idDoc.label} available={d.hasEmiratesIdFront} />
+                {market.idDoc.twoSided && (
+                  <DocLink dealerId={d.id} field="emiratesIdBack" label={`${market.idDoc.label} back`} available={d.hasEmiratesIdBack} />
+                )}
+                <DocLink dealerId={d.id} field="tradeLicense" label={market.businessDocLabel} available={d.hasTradeLicenseDoc} />
                 {d.kycStatus === "rejected" && d.kycRejectionReason && (
                   <span className="text-xs text-[#DC2626]">Reason: {d.kycRejectionReason}</span>
                 )}

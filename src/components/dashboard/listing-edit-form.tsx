@@ -168,6 +168,19 @@ export function ListingEditForm({ listing }: { listing: EditableListing }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Could not publish.");
+      // Listing fee due: the draft is saved; pay to send it for review.
+      if (data.feeRequired) {
+        const fr = await fetch("/api/payments/listing-fee", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ listingId: listing.id }),
+        });
+        const fd = await fr.json().catch(() => ({}));
+        if (!fr.ok || !fd.url) throw new Error(fd.error ?? "Could not start payment.");
+        toast.success("Redirecting to secure checkout…");
+        window.location.href = fd.url;
+        return;
+      }
       toast.success(
         data.status === "active"
           ? "Listing published — it's live in search now."

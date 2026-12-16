@@ -142,6 +142,8 @@ export default async function AdminOverview() {
             </div>
           </div>
 
+          {/* Export is a per-market product area — no card where it doesn't exist. */}
+          {market.features.export && (
           <div className="rounded-2xl bg-white shadow-card border border-[#E5E5EA] p-4">
             <Eyebrow tone="emerald">TOP EXPORT DESTINATIONS</Eyebrow>
             <h3 className="mt-3 text-xs font-semibold text-[#141414]">From export inquiries</h3>
@@ -171,6 +173,7 @@ export default async function AdminOverview() {
               </div>
             )}
           </div>
+          )}
         </div>
       </main>
     </>

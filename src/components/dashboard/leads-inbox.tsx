@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { ReplyThread } from "@/components/dashboard/reply-thread";
-import { useMoney } from "@/components/market/market-provider";
+import { useMarket, useMoney } from "@/components/market/market-provider";
 import type { LeadView } from "@/lib/data/leads";
 import {
   MessageCircle,
@@ -46,6 +46,8 @@ function statusBadge(s: string) {
 
 
 export function LeadsInbox({ leads }: { leads: LeadView[] }) {
+  // Export enquiries only exist in a market that has the export product.
+  const hasExport = useMarket().features.export;
   const router = useRouter();
   const money = useMoney();
   const [tab, setTab] = useState<(typeof TABS)[number]>("All");
@@ -87,7 +89,7 @@ export function LeadsInbox({ leads }: { leads: LeadView[] }) {
   return (
     <main className="p-5 space-y-4">
       <div className="flex items-center gap-1 border-b border-[#E5E5EA] overflow-x-auto">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t !== "Export" || hasExport).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -126,7 +128,7 @@ export function LeadsInbox({ leads }: { leads: LeadView[] }) {
                     <div className="min-w-0">
                       <div className="font-semibold text-xs truncate">{l.buyerName}</div>
                       <div className="text-xs text-muted truncate">
-                        {l.id} · <TimeAgo iso={l.createdAt} />
+                        {l.id.slice(0, 8).toUpperCase()} · <TimeAgo iso={l.createdAt} />
                       </div>
                     </div>
                   </div>

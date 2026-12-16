@@ -49,8 +49,9 @@ export async function POST(req: Request) {
   const type = ALLOWED_TYPES.includes(body.type) ? body.type : "inquiry";
 
   let id: string;
+  let sellerContact: { phone: string } | undefined;
   try {
-    ({ id } = await createLead({
+    ({ id, sellerContact } = await createLead({
     listingId: typeof body.listingId === "string" ? body.listingId : undefined,
     buyerId,
     type,
@@ -73,5 +74,8 @@ export async function POST(req: Request) {
     );
   }
 
-  return NextResponse.json({ id, status: "new" }, { status: 201 });
+  return NextResponse.json(
+    { id, status: "new", ...(sellerContact ? { sellerContact } : {}) },
+    { status: 201 },
+  );
 }

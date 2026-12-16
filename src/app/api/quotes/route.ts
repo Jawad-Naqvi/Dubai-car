@@ -8,6 +8,7 @@ import {
 } from "@/lib/data/quotes";
 import { getOrSyncUser, getCurrentDealer } from "@/lib/data/users";
 import { ownsListing, OWN_LISTING_ERROR } from "@/lib/data/ownership";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 /**
  * POST /api/quotes — raise a quotation request.
@@ -15,6 +16,14 @@ import { ownsListing, OWN_LISTING_ERROR } from "@/lib/data/ownership";
  * B2C enquiry form: bulk buyers shouldn't have to create an account to ask.
  */
 export async function POST(req: Request) {
+  // Open to guests and it notifies the seller, so it is throttled per IP.
+  const rl = rateLimit(`quotes:${clientIp(req)}`, 12, 10 * 60_000);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "Too many requests — please try again in a few minutes." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+    );
+  }
   const { userId } = await auth();
   const body = await req.json().catch(() => null);
   if (!body) return new NextResponse("Invalid JSON", { status: 400 });

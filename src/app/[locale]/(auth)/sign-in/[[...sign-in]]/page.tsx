@@ -4,7 +4,12 @@ import { AuthShell, clerkAuthAppearance } from "@/components/auth/auth-shell";
 import { MarketBrandName } from "@/components/market/market-brand-name";
 import { getActiveMarket } from "@/lib/market-active";
 
-export default async function SignInPage() {
+export default async function SignInPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
   const market = await getActiveMarket();
   return (
     <AuthShell
@@ -33,7 +38,7 @@ export default async function SignInPage() {
     >
       {/* Login is a single form — the account already knows its role. The
           buyer/seller choice lives on sign-up (the "Create an account" link). */}
-      <SignIn appearance={clerkAuthAppearance} fallbackRedirectUrl="/post-auth" />
+      <SignIn appearance={clerkAuthAppearance} fallbackRedirectUrl={`/${locale}/post-auth`} />
     </AuthShell>
   );
 }

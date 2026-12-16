@@ -5,7 +5,7 @@ import { isDbEnabled } from "@/lib/db/enabled";
 import { sendEmail } from "@/lib/notify";
 import { sendWhatsApp } from "@/lib/whatsapp";
 import { log } from "@/lib/log";
-import { getMarket, isMarketCode } from "@/lib/market";
+import { isMarketCode, marketSiteUrl } from "@/lib/market";
 import type {
   Audience,
   NotificationEvent,
@@ -18,10 +18,7 @@ export * from "./templates";
 
 /** Site origin for links: the configured app URL, else the market's own. */
 function siteUrl(countryCode?: string): string {
-  return (
-    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-    getMarket(countryCode).url
-  );
+  return marketSiteUrl(countryCode);
 }
 
 function absolute(href?: string, countryCode?: string): string | undefined {
@@ -53,6 +50,7 @@ async function deliver(
           body: emailBody,
           replyTo: audience === "seller" ? event.replyTo : undefined,
           label: event.key,
+          countryCode: event.countryCode,
         }).catch(() => false)
       : Promise.resolve(false),
     to.whatsapp

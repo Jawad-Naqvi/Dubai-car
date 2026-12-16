@@ -8,12 +8,22 @@ import {
 } from "@/lib/data/orders";
 import { getOrSyncUser, getCurrentDealer } from "@/lib/data/users";
 import { ownsListing, OWN_LISTING_ERROR } from "@/lib/data/ownership";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 /**
  * POST /api/orders — B2C reservation on a priced listing. Mirrors the quote
  * flow's openness: contact details are enough, no account required.
  */
 export async function POST(req: Request) {
+  // Open to guests and it emails/WhatsApps the seller and the address given,
+  // so it is throttled per IP like /api/leads.
+  const rl = rateLimit(`orders:${clientIp(req)}`, 12, 10 * 60_000);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "Too many requests — please try again in a few minutes." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+    );
+  }
   const { userId } = await auth();
   const body = await req.json().catch(() => null);
   if (!body) return new NextResponse("Invalid JSON", { status: 400 });

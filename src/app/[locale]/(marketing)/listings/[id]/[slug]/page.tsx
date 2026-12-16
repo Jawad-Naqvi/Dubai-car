@@ -10,7 +10,7 @@ import {
   incrementViewCount,
 } from "@/lib/data/listings";
 import { formatKm, monthlyEMI, cn } from "@/lib/utils";
-import { getMarket, formatMoney } from "@/lib/market";
+import { getMarket, formatMoney, marketSiteUrl } from "@/lib/market";
 import { getActiveMarket } from "@/lib/market-active";
 import { MarketProvider } from "@/components/market/market-provider";
 import { ListingGallery } from "@/components/listings/listing-gallery";
@@ -65,10 +65,7 @@ import {
 /** Public origin for canonical / OG URLs: the configured app URL, else the
  *  origin of the market the listing belongs to. */
 function siteUrl(countryCode: string | null | undefined): string {
-  return (
-    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-    getMarket(countryCode).url
-  );
+  return marketSiteUrl(countryCode);
 }
 
 /** Human "days on market" signal from a listing's listed/created date. */
@@ -474,16 +471,24 @@ export default async function ListingDetailPage({
                       <BadgeCheck className="h-4 w-4 text-[#8136B2]" />
                     )}
                   </div>
-                  <Link
-                    href={`/dealers/${listing.dealer.slug}`}
-                    className="mt-1 inline-flex items-center gap-1.5 text-xs group"
-                  >
-                    <span className="font-semibold">{listing.dealer.rating}</span>
-                    <StarRating value={Number(listing.dealer.rating)} size="h-3 w-3" />
-                    <span className="text-[#63666A] group-hover:underline underline-offset-2">
-                      ({listing.dealer.reviewCount} reviews)
-                    </span>
-                  </Link>
+                  {/* A private seller has no storefront, ratings or opening
+                      hours — those links used to lead to a 404 page. */}
+                  {listing.dealer.slug === "private-seller" ? (
+                    <p className="mt-1 text-xs text-[#63666A]">
+                      Private seller · selling their own car
+                    </p>
+                  ) : (
+                    <Link
+                      href={`/dealers/${listing.dealer.slug}`}
+                      className="mt-1 inline-flex items-center gap-1.5 text-xs group"
+                    >
+                      <span className="font-semibold">{listing.dealer.rating}</span>
+                      <StarRating value={Number(listing.dealer.rating)} size="h-3 w-3" />
+                      <span className="text-[#63666A] group-hover:underline underline-offset-2">
+                        ({listing.dealer.reviewCount} reviews)
+                      </span>
+                    </Link>
+                  )}
                 </div>
               </div>
 
@@ -491,17 +496,21 @@ export default async function ListingDetailPage({
                 <MapPin className="h-3.5 w-3.5 text-[#63666A] flex-shrink-0" />
                 {listing.emirate}{`, ${listingMarket.name}`}
               </div>
-              <div className="mt-1.5 rounded-md bg-[#F4F4F6] px-3 py-2.5 flex items-center gap-2 text-xs text-[#141414]">
-                <Clock className="h-3.5 w-3.5 text-[#63666A] flex-shrink-0" />
-                Open daily · 9am – 9pm
-              </div>
+              {listing.dealer.slug !== "private-seller" && (
+                <>
+                  <div className="mt-1.5 rounded-md bg-[#F4F4F6] px-3 py-2.5 flex items-center gap-2 text-xs text-[#141414]">
+                    <Clock className="h-3.5 w-3.5 text-[#63666A] flex-shrink-0" />
+                    Open daily · 9am – 9pm
+                  </div>
 
-              <Button asChild variant="ghost" size="md" className="mt-3 w-full">
-                <Link href={`/dealers/${listing.dealer.slug}`}>
-                  Visit dealer storefront
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Link>
-              </Button>
+                  <Button asChild variant="ghost" size="md" className="mt-3 w-full">
+                    <Link href={`/dealers/${listing.dealer.slug}`}>
+                      Visit dealer storefront
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </>
+              )}
             </section>
           </div>
 
@@ -577,9 +586,11 @@ export default async function ListingDetailPage({
                         : "text-[#B9B9C4]",
                     )}
                   />
-                  {listing.dealer.isVerified
-                    ? "Verified dealer"
-                    : "Dealer not yet verified"}
+                  {listing.dealer.slug === "private-seller"
+                    ? "Private seller · ID verified"
+                    : listing.dealer.isVerified
+                      ? "Verified dealer"
+                      : "Dealer not yet verified"}
                 </div>
                 {hasServiceHistory && (
                   <div className="flex items-center gap-1.5 text-secondary">

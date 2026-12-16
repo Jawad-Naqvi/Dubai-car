@@ -1,4 +1,5 @@
 import { DashboardHeader } from "@/components/dashboard/header";
+import { isDbEnabled } from "@/lib/db/enabled";
 import { QuotesWorkspace } from "@/components/quotes/quotes-workspace";
 import { getQuotesForBuyer, getQuotesForDealer } from "@/lib/data/quotes";
 import {
@@ -28,6 +29,11 @@ export default async function QuotesPage() {
     : user
       ? await getQuotesForBuyer(user.id).catch(() => [])
       : [];
+  // Quote requests on a private seller's own car (see the orders page).
+  const onMyCars =
+    !isSeller && user && isDbEnabled()
+      ? await getQuotesForDealer(undefined, user.id).catch(() => [])
+      : [];
 
   return (
     <>
@@ -39,7 +45,23 @@ export default async function QuotesPage() {
             : "Bulk pricing you've asked for, and the sellers' responses"
         }
       />
-      <main className="p-5">
+      <main className="p-5 space-y-8">
+        {onMyCars.length > 0 && (
+          <section>
+            <h2 className="text-sm font-semibold text-[#141414]">
+              Quote requests on your cars
+            </h2>
+            <p className="mt-1 mb-3 text-xs text-muted">
+              Buyers asking you for a price — respond with your offer.
+            </p>
+            <QuotesWorkspace quotes={onMyCars} audience="seller" />
+          </section>
+        )}
+        {onMyCars.length > 0 && (
+          <h2 className="text-sm font-semibold text-[#141414]">
+            Quotes you&apos;ve asked for
+          </h2>
+        )}
         <QuotesWorkspace
           quotes={quotes}
           audience={isSeller ? "seller" : "buyer"}

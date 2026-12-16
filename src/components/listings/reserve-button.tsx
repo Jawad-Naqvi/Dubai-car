@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useUser } from "@clerk/nextjs";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,16 @@ export function ReserveButton({
   const [loading, setLoading] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "" });
+  // Start with the signed-in account's own name and email.
+  const { user } = useUser();
+  const accountName = user?.fullName ?? "";
+  const accountEmail = user?.primaryEmailAddress?.emailAddress ?? "";
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || (!accountName && !accountEmail)) return;
+    prefilled.current = true;
+    setForm((f) => ({ ...f, name: f.name || accountName, email: f.email || accountEmail }));
+  }, [accountName, accountEmail]);
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 

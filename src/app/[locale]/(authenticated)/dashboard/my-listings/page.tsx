@@ -4,6 +4,8 @@ import { getSellerListings } from "@/lib/data/dashboard";
 import { getOrSyncUser } from "@/lib/data/users";
 import { getListingActivity } from "@/lib/data/listing-activity";
 import { getActiveMarket } from "@/lib/market-active";
+import { Suspense } from "react";
+import { PaymentReturnNotice } from "@/components/dashboard/payment-return-notice";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,9 @@ export default async function MyListingsPage() {
             : `${rows.length} listing${rows.length === 1 ? "" : "s"} · ${active} active · ${pending} pending review`
         }
       />
+      <Suspense fallback={null}>
+        <PaymentReturnNotice />
+      </Suspense>
       <MyListingsView rows={rows} market={market} activity={activity} />
     </>
   );

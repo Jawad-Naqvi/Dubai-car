@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   searchListings,
   getListingsByIds,
+  isPublicListing,
 } from "@/lib/data/listings";
 import { parseFromURL } from "@/lib/data/search-params";
 import { createListing } from "@/lib/data/listing-write";
@@ -13,7 +14,9 @@ export async function GET(req: Request) {
   const idsParam = url.searchParams.get("ids");
   if (idsParam) {
     const ids = idsParam.split(",").map((s) => s.trim()).filter(Boolean);
-    const items = await getListingsByIds(ids);
+    // Public endpoint: only listings the public may see (the detail page has
+    // the same gate; an owner previews their own draft there, not here).
+    const items = (await getListingsByIds(ids)).filter(isPublicListing);
     return NextResponse.json({ items, total: items.length });
   }
   const result = await searchListings(parseFromURL(url.searchParams));

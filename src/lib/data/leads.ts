@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { leads, listings, dealers, users, leadReplies, type Lead } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
 import { getActiveMarketCode } from "@/lib/market-active";
-import { getMarket } from "@/lib/market";
+import { getMarket, marketSiteUrl } from "@/lib/market";
 import { isAdminAllowed } from "@/lib/data/users";
 import { demoStore, demoId, type DemoLead } from "./demo-store";
 import { sendLeadNotification, sendEmail } from "@/lib/notify";
@@ -44,10 +44,11 @@ function buildLeadEmail(opts: {
     opts.message ? `\nMessage:\n${opts.message}` : "",
     "",
     "Reply to this email to reach the buyer directly, or open your dashboard:",
-    `${(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || getMarket(opts.countryCode).url)}/dashboard/leads`,
+    `${marketSiteUrl(opts.countryCode)}/dashboard/leads`,
   ];
   return {
     to: opts.to,
+    countryCode: opts.countryCode,
     replyTo: opts.buyerEmail,
     subject: `New ${label}${car} — ${opts.buyerName ?? "a buyer"}`,
     body: lines.filter((l) => l !== undefined).join("\n"),
@@ -103,7 +104,9 @@ export class LeadError extends Error {}
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function createLead(input: CreateLeadInput): Promise<{ id: string }> {
+export async function createLead(
+  input: CreateLeadInput,
+): Promise<{ id: string; sellerContact?: { phone: string } }> {
   const type = input.type || "inquiry";
 
   if (!isDbEnabled()) {
@@ -146,6 +149,9 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
   let listingTitle: string | undefined;
   // Who owns the car — needed to open a two-party conversation on the enquiry.
   let sellerUserId: string | undefined;
+  // A private seller's number: released to the buyer only in the reply to
+  // their own enquiry, never printed on the public page.
+  let privateSellerPhone: string | undefined;
   // The lead belongs to the market of the car (or dealer) it concerns.
   const activeMarket = await getActiveMarketCode();
   let countryCode: string = activeMarket;
@@ -193,6 +199,7 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
       dealerId = dealerId ?? l[0].dealerId ?? undefined;
       price = l[0].price;
       recipientEmail = l[0].dealerEmail ?? l[0].sellerEmail ?? undefined;
+      if (!l[0].dealerId && l[0].sellerPhone) privateSellerPhone = l[0].sellerPhone;
       recipientWhatsapp =
         l[0].dealerWhatsapp ?? l[0].dealerPhone ?? l[0].sellerPhone ?? undefined;
       listingTitle = `${l[0].year} ${l[0].make} ${l[0].model}`;
@@ -276,7 +283,10 @@ export async function createLead(input: CreateLeadInput): Promise<{ id: string }
     }
   }
 
-  return { id: row.id };
+  return {
+    id: row.id,
+    ...(privateSellerPhone ? { sellerContact: { phone: privateSellerPhone } } : {}),
+  };
 }
 
 /** Short WhatsApp text for a new lead. */
@@ -395,6 +405,7 @@ export async function addLeadReply(
     subject: `New reply on your ${ownership.listingTitle ?? "listing"} enquiry`,
     body: `${body}\n\n— sent via ${getMarket(ownership.countryCode).brandName}, reply to this thread from your dashboard.`,
     label: "lead reply",
+    countryCode: ownership.countryCode,
   });
 }
 

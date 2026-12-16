@@ -401,6 +401,15 @@ export async function sendMessage(
 
   const me = await myParticipation(conversationId);
   if (!me) return { ok: false, error: "Not allowed" };
+  // A participant may only post at a level they can read back themselves.
+  if (
+    !readableVisibilities(
+      me.participant.partyRole as OrgType,
+      me.user.role === "admin",
+    ).includes(visibility)
+  ) {
+    return { ok: false, error: "You can't send a message with that visibility." };
+  }
 
   const [row] = await db
     .insert(messages)
@@ -414,11 +423,15 @@ export async function sendMessage(
     })
     .returning({ id: messages.id });
 
+  // The inbox preview is shown to EVERY participant, so a restricted note
+  // must not be copied into it.
   await db
     .update(conversations)
     .set({
       lastMessageAt: new Date(),
-      lastMessagePreview: trimmed.slice(0, 200),
+      ...(visibility === "all_parties"
+        ? { lastMessagePreview: trimmed.slice(0, 200) }
+        : {}),
     })
     .where(eq(conversations.id, conversationId));
 

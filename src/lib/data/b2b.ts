@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { b2bBuyers, exportInquiries, users } from "@/lib/db/schema";
 import { isDbEnabled } from "@/lib/db/enabled";
@@ -43,15 +43,25 @@ export async function registerB2BBuyer(
   // the submitted contact details (so guest registrations still persist).
   let userId = user?.id;
   if (!userId) {
-    const email =
-      input.email || `b2b+${Date.now()}@guest.${"dxbmotors.ae"}`;
+    // Emails are compared without regard to case: "Dealer@x.com" is the same
+    // account as "dealer@x.com".
+    const email = (
+      input.email || `b2b+${Date.now()}@guest.${"dxbmotors.ae"}`
+    )
+      .trim()
+      .toLowerCase();
     const existing = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, email))
+      .where(sql`lower(${users.email}) = ${email}`)
       .limit(1);
     if (existing[0]) {
-      userId = existing[0].id;
+      // SECURITY: a signed-out visitor must never be attached to an existing
+      // account just by typing its email — that let anyone turn a dealer or
+      // buyer into an "importer" and hang a company record on their account.
+      throw new Error(
+        "An account with this email already exists. Sign in to register as an importer.",
+      );
     } else {
       const [created] = await db
         .insert(users)
@@ -79,10 +89,14 @@ export async function registerB2BBuyer(
     .onConflictDoNothing()
     .returning({ id: b2bBuyers.id });
 
-  await db
-    .update(users)
-    .set({ role: "b2b_importer" })
-    .where(eq(users.id, userId));
+  // Only a plain buyer account becomes an importer here. A dealer or admin
+  // keeps their role (an admin can change it from /admin/users).
+  if (user && user.role === "buyer") {
+    await db
+      .update(users)
+      .set({ role: "b2b_importer" })
+      .where(eq(users.id, user.id));
+  }
 
   return { id: row?.id ?? "existing" };
 }

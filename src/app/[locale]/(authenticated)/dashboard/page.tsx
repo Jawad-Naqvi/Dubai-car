@@ -3,13 +3,15 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BuyerStats } from "@/components/dashboard/buyer-stats";
-import { formatMoney, type Market } from "@/lib/market";
+import { formatMoney, listingRef, type Market } from "@/lib/market";
 import { getActiveMarket } from "@/lib/market-active";
 import {
   getDashboardStats,
   getDealerContext,
   getDealerInventory,
+  getSellerListings,
 } from "@/lib/data/dashboard";
+import { isDbEnabled } from "@/lib/db/enabled";
 import { getLeadsForDealer, getMessagesForUser } from "@/lib/data/leads";
 import {
   getB2BBuyerForUser,
@@ -368,7 +370,7 @@ async function DealerOverview() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-xs truncate">{l.title}</div>
-                  <div className="text-xs text-muted">{market.refPrefix}-{l.id}</div>
+                  <div className="text-xs text-muted">{listingRef(l.id, market.code)}</div>
                 </div>
                 <div className="hidden md:flex items-center gap-1 text-xs text-secondary">
                   <Eye className="h-3.5 w-3.5 text-muted" />
@@ -396,12 +398,25 @@ async function DealerOverview() {
 async function BuyerOverview({ locale }: { locale: "en" | "ar" }) {
   const user = await getOrSyncUser().catch(() => null);
   const firstName = user?.name?.split(" ")[0] ?? "there";
-  const [messages, recommended, quotes, orders] = await Promise.all([
-    user ? getMessagesForUser(user.id).catch(() => []) : Promise.resolve([]),
-    getFeaturedListings(8).catch(() => []),
-    user ? getQuotesForBuyer(user.id).catch(() => []) : Promise.resolve([]),
-    user ? getOrdersForBuyer(user.id).catch(() => []) : Promise.resolve([]),
-  ]);
+  // A private seller is this same account selling its own car: what buyers
+  // have done to those cars belongs on the hub too.
+  const selling = !!user && isDbEnabled();
+  const [messages, recommended, quotes, orders, myCars, enquiries, ordersOnMyCars] =
+    await Promise.all([
+      user ? getMessagesForUser(user.id).catch(() => []) : Promise.resolve([]),
+      getFeaturedListings(8).catch(() => []),
+      user ? getQuotesForBuyer(user.id).catch(() => []) : Promise.resolve([]),
+      user ? getOrdersForBuyer(user.id).catch(() => []) : Promise.resolve([]),
+      selling ? getSellerListings(user.id).catch(() => []) : Promise.resolve([]),
+      selling
+        ? getLeadsForDealer(undefined, user.id).catch(() => [])
+        : Promise.resolve([]),
+      selling
+        ? getOrdersForDealer(undefined, user.id).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+  const newEnquiries = enquiries.filter((l) => l.status === "new").length;
+  const ordersToConfirm = ordersOnMyCars.filter((o) => o.status === "pending").length;
 
   const activeOrders = orders.filter((o) =>
     ["pending", "confirmed", "in_progress"].includes(o.status),
@@ -434,6 +449,29 @@ async function BuyerOverview({ locale }: { locale: "en" | "ar" }) {
             </Button>
           </div>
         </div>
+
+        {/* Selling: only once this account has listed a car of its own. */}
+        {myCars.length > 0 && (
+          <div className="rounded-2xl bg-white border border-[#E5E5EA] shadow-card p-4">
+            <Eyebrow tone="gold">YOUR CARS FOR SALE</Eyebrow>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {[
+                { href: "/dashboard/my-listings", n: myCars.length, label: myCars.length === 1 ? "Listing" : "Listings" },
+                { href: "/dashboard/leads", n: newEnquiries, label: "New enquiries" },
+                { href: "/dashboard/orders", n: ordersToConfirm, label: "Orders to confirm" },
+              ].map((t) => (
+                <Link
+                  key={t.href}
+                  href={t.href}
+                  className="rounded-xl bg-[#F4F4F6] hover:bg-[#ECECF1] transition-colors px-3 py-3"
+                >
+                  <div className="text-lg font-bold text-[#141414]">{t.n}</div>
+                  <div className="text-[11px] text-muted leading-tight">{t.label}</div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Stat tiles (saved & alerts read client-side, messages from server) */}
         <BuyerStats messagesCount={messages.length} />

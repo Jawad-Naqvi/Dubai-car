@@ -33,8 +33,14 @@ async function dealerIdForSlug(slug: string): Promise<string | null> {
 /** Published reviews for a dealer (by slug), newest first. */
 export async function listReviewsBySlug(slug: string): Promise<ReviewView[]> {
   if (!isDbEnabled()) return [];
-  const dealerId = await dealerIdForSlug(slug);
-  if (!dealerId) return [];
+  // Only a dealer of the active market — the storefront page has the same gate.
+  const [dealer] = await db
+    .select({ id: dealers.id, countryCode: dealers.countryCode })
+    .from(dealers)
+    .where(eq(dealers.slug, slug))
+    .limit(1);
+  if (!dealer || dealer.countryCode !== (await getActiveMarketCode())) return [];
+  const dealerId = dealer.id;
   const rows = await db
     .select()
     .from(dealerReviews)

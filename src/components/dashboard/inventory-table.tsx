@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatKm } from "@/lib/utils";
 import { useMarket, useMoney } from "@/components/market/market-provider";
+import { listingRef } from "@/lib/market";
 import type { InventoryRow } from "@/lib/data/dashboard";
 import {
   Plus,
@@ -237,7 +238,7 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
                         {l.title}
                         {l.isFeatured && <Star className="h-3 w-3 text-[#8136B2] fill-[#8136B2]" />}
                       </div>
-                      <div className="text-xs text-muted">{market.refPrefix}-{l.id}</div>
+                      <div className="text-xs text-muted">{listingRef(l.id, market.code)}</div>
                     </div>
                   </Link>
                 </td>
