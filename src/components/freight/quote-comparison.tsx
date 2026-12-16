@@ -119,7 +119,7 @@ export function QuoteComparison({
                     <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                       <span className="text-sm font-bold text-[#141414] tabular-nums">
                         {q.totalMinor != null
-                          ? `${q.currency} ${(q.totalMinor / 100).toLocaleString()}`
+                          ? `${q.currency} ${(q.totalMinor / 100).toLocaleString("en-US")}`
                           : "—"}
                       </span>
                       {q.transitDays != null && (

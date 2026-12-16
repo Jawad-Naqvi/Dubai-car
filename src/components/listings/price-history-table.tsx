@@ -41,6 +41,7 @@ export function PriceHistoryTable({
                   day: "numeric",
                   month: "short",
                   year: "numeric",
+                  timeZone: "UTC",
                 })}
               </span>
               <span className="flex items-center gap-1.5 text-xs">

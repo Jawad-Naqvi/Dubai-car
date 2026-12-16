@@ -62,14 +62,28 @@ async function signIn(page: Page, user: TestUser) {
     const otp = page.locator('input[autocomplete="one-time-code"], input[name="code"]');
     await otp.first().waitFor({ timeout: 20_000 });
     // Some builds render six single-character boxes, others one field.
-    const boxes = await otp.count();
-    if (boxes > 1) {
-      for (let i = 0; i < 6; i += 1) await otp.nth(i).fill("424242"[i]);
-    } else {
-      await otp.first().fill("424242");
+    const enterCode = async () => {
+      const boxes = await otp.count();
+      if (boxes > 1) {
+        for (let i = 0; i < 6; i += 1) await otp.nth(i).fill("424242"[i]);
+      } else {
+        await otp.first().fill("424242");
+      }
+      const submit = page.getByRole("button", { name: /^continue$/i });
+      if (await submit.count()) await submit.first().click().catch(() => {});
+    };
+    // The code boxes appear a moment BEFORE Clerk has finished issuing the
+    // code. Typing straight away is rejected with "You need to send a
+    // verification code before attempting to verify", so give it a beat, and
+    // if that message still shows, ask for a new code and enter it again.
+    await page.waitForTimeout(1_500);
+    await enterCode();
+    const tooEarly = page.getByText(/need to send a verification code/i);
+    if (await tooEarly.isVisible({ timeout: 4_000 }).catch(() => false)) {
+      await page.getByText(/resend/i).first().click().catch(() => {});
+      await page.waitForTimeout(2_000);
+      await enterCode();
     }
-    const submit = page.getByRole("button", { name: /^continue$/i });
-    if (await submit.count()) await submit.first().click();
   }
 
   // Clerk lands on /post-auth, which then redirects by organization. Wait for

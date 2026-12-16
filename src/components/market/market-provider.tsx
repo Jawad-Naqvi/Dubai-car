@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/components/ui/local-time";
 import { createContext, useContext, useCallback, useEffect, useState } from "react";
 import { useLocale } from "next-intl";
 import { useUser } from "@clerk/nextjs";
@@ -72,7 +73,11 @@ function writeMarketCookie(code: MarketCode) {
 /** The signed-in account's home market, or null (signed out / not stamped). */
 export function useHomeMarket(): MarketCode | null {
   const { isSignedIn, user } = useUser();
-  if (!isSignedIn) return null;
+  // The user object only exists once Clerk has loaded in the browser, which can
+  // happen BEFORE a streamed part of the page hydrates. Answer exactly as the
+  // server did until hydration is over, so the two renders always match.
+  const hydrated = useHydrated();
+  if (!hydrated || !isSignedIn) return null;
   // Platform admins oversee both markets and may switch freely.
   if (user?.publicMetadata?.role === "admin") return null;
   const m = user?.publicMetadata?.market;

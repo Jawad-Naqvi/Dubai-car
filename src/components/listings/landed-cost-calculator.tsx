@@ -159,13 +159,13 @@ export function LandedCostCalculator({
                 )}
               </div>
               <div className="mt-1 text-2xl font-extrabold tracking-tight text-[#141414] tabular-nums">
-                AED {result.totalAED.toLocaleString()}
+                AED {result.totalAED.toLocaleString("en-US")}
               </div>
               {result.supported && result.dutyRatio > 0 && (
                 <p className="mt-1 text-[11px] text-secondary">
                   Duty and taxes add{" "}
                   <span className="font-bold text-[#141414]">
-                    AED {result.dutyTotalAED.toLocaleString()}
+                    AED {result.dutyTotalAED.toLocaleString("en-US")}
                   </span>{" "}
                   — about {Math.round(result.dutyRatio * 100)}% on top of the car.
                 </p>
@@ -211,7 +211,7 @@ export function LandedCostCalculator({
                         {line.label}
                       </span>
                       <span className="text-[11px] font-semibold text-[#141414] tabular-nums flex-shrink-0">
-                        AED {line.amountAED.toLocaleString()}
+                        AED {line.amountAED.toLocaleString("en-US")}
                       </span>
                     </div>
                     {line.note && (
@@ -226,7 +226,7 @@ export function LandedCostCalculator({
                     Total landed cost
                   </span>
                   <span className="text-xs font-extrabold text-[#141414] tabular-nums">
-                    AED {result.totalAED.toLocaleString()}
+                    AED {result.totalAED.toLocaleString("en-US")}
                   </span>
                 </li>
               </ul>

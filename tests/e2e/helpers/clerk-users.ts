@@ -12,12 +12,20 @@ import path from "node:path";
  */
 
 function secretKey(): string {
-  // The suite runs outside Next's env loading, so read .env directly.
-  const envPath = path.join(process.cwd(), ".env");
-  const raw = fs.readFileSync(envPath, "utf8");
-  const key = raw.match(/^CLERK_SECRET_KEY\s*=\s*"?([^"\r\n]+)"?/m)?.[1];
-  if (!key) throw new Error("CLERK_SECRET_KEY missing from .env");
-  return key;
+  // The suite runs outside Next's env loading, so read the key ourselves: the
+  // process environment first (CI), then the same files Next reads, in the
+  // same order of precedence (.env.local wins over .env).
+  if (process.env.CLERK_SECRET_KEY) return process.env.CLERK_SECRET_KEY;
+  for (const name of [".env.local", ".env"]) {
+    const envPath = path.join(process.cwd(), name);
+    if (!fs.existsSync(envPath)) continue;
+    const raw = fs.readFileSync(envPath, "utf8");
+    const key = raw.match(/^CLERK_SECRET_KEY\s*=\s*"?([^"\r\n]+)"?/m)?.[1];
+    if (key) return key;
+  }
+  throw new Error(
+    "CLERK_SECRET_KEY not found in the environment, .env.local or .env",
+  );
 }
 
 const API = "https://api.clerk.com/v1";

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/components/ui/local-time";
 import { useState } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { useUser, useClerk } from "@clerk/nextjs";
@@ -39,7 +40,10 @@ const SELLER_ITEMS: { label: string; href: string; icon: LucideIcon }[] = [
  * UserButton menu-item API was dropping the custom links.
  */
 export function AccountMenu() {
-  const { user } = useUser();
+  const { user: loadedUser } = useUser();
+  // See nav.tsx: match the server render until hydration is over.
+  const hydrated = useHydrated();
+  const user = hydrated ? loadedUser : undefined;
   const { signOut, openUserProfile } = useClerk();
 
   const [view, setView] = useState<AccountView | null>(null);

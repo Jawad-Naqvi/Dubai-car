@@ -39,7 +39,7 @@ export function FinancePreapprovalButton({
   // UAE keeps its existing "AED 385,000" string; other markets use their own
   // symbol and grouping (₹3,85,000).
   const fmtAmount = (n: number) =>
-    market.code === "AE" ? `${currency} ${n.toLocaleString()}` : money(n);
+    market.code === "AE" ? `${currency} ${n.toLocaleString("en-US")}` : money(n);
   const [done, setDone] = useState(false);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {

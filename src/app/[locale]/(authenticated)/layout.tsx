@@ -1,3 +1,4 @@
+import { HydrationSlot } from "@/components/ui/hydration-slot";
 import { setRequestLocale } from "next-intl/server";
 import { DashboardSidebar } from "@/components/dashboard/sidebar";
 import { getDashboardRole } from "@/lib/data/users";
@@ -22,7 +23,9 @@ export default async function AuthenticatedLayout({
     // scroll container that breaks the sidebar's `position: sticky`.
     <div className="flex flex-col lg:flex-row bg-[#F6F7F9] min-h-screen">
       <DashboardSidebar role={role} />
-      <div className="flex-1 min-w-0">{children}</div>
+      <div className="flex-1 min-w-0">
+        <HydrationSlot>{children}</HydrationSlot>
+      </div>
     </div>
   );
 }

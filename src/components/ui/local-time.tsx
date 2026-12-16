@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /**
  * A date/time in the VIEWER's own locale and timezone, without a hydration
@@ -37,6 +37,44 @@ export function LocalTime({
       {text}
     </time>
   );
+}
+
+const subscribeNever = () => () => {};
+
+/**
+ * False on the server and during hydration, true afterwards. Use it to hold
+ * back anything that depends on the viewer's clock, timezone or locale, so the
+ * first browser render matches the server's HTML exactly.
+ */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+}
+
+/** "just now" / "5m ago" / "3h ago" / "2d ago" (or "5m" when compact). */
+export function formatTimeAgo(iso: string, compact = false): string {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  const m = Math.floor((Date.now() - t) / 60000);
+  const suffix = compact ? "" : " ago";
+  if (m < 1) return compact ? "now" : "just now";
+  if (m < 60) return `${m}m${suffix}`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h${suffix}`;
+  return `${Math.floor(h / 24)}d${suffix}`;
+}
+
+/**
+ * Relative time that is safe to server-render. The text depends on the clock,
+ * so the server and the browser can disagree by a minute; it is therefore
+ * filled in only after hydration.
+ */
+export function TimeAgo({ iso, compact }: { iso: string; compact?: boolean }) {
+  const hydrated = useHydrated();
+  return <>{hydrated ? formatTimeAgo(iso, compact) : ""}</>;
 }
 
 /** "14 Dec 2026" in UTC — identical on the server and in every browser. */

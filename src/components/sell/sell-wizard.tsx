@@ -910,7 +910,7 @@ export function SellWizard() {
                 {form.priceAED ? fmtPrice(form.priceAED) : "—"}
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-secondary">
-                <span>{form.kms.toLocaleString(isUAE ? undefined : market.numberLocale)} km</span>
+                <span>{form.kms.toLocaleString(isUAE ? "en-US" : market.numberLocale)} km</span>
                 <span>{form.fuel}</span>
                 <span>{form.transmission}</span>
                 {isUAE && <span>{form.regionalSpec}</span>}

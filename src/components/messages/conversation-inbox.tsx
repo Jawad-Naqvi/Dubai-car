@@ -1,5 +1,6 @@
 "use client";
 
+import { stableDate, useHydrated } from "@/components/ui/local-time";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/routing";
@@ -26,7 +27,8 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "unreplied", label: "Needs reply" },
 ];
 
-function timeShort(iso: string) {
+function timeShort(iso: string, local: boolean) {
+  if (!local) return stableDate(iso, { year: false });
   const d = new Date(iso);
   const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
@@ -39,7 +41,8 @@ function timeShort(iso: string) {
   return d.toLocaleDateString([], { day: "2-digit", month: "short" });
 }
 
-function dayLabel(iso: string) {
+function dayLabel(iso: string, local: boolean) {
+  if (!local) return stableDate(iso);
   const d = new Date(iso);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) return "Today";
@@ -53,10 +56,10 @@ function dayLabel(iso: string) {
 }
 
 /** Group consecutive messages by calendar day for the date separators. */
-function groupByDay(messages: ChatMessage[]) {
+function groupByDay(messages: ChatMessage[], local: boolean) {
   const groups: { day: string; items: ChatMessage[] }[] = [];
   for (const m of messages) {
-    const label = dayLabel(m.createdAt);
+    const label = dayLabel(m.createdAt, local);
     const last = groups[groups.length - 1];
     if (last && last.day === label) last.items.push(m);
     else groups.push({ day: label, items: [m] });
@@ -77,6 +80,7 @@ export function ConversationInbox({
   conversations: Conversation[];
   audience: "buyer" | "seller";
 }) {
+  const hydrated = useHydrated();
   const [conversations, setConversations] = useState(initial);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -250,7 +254,7 @@ export function ConversationInbox({
                     {c.counterpartName}
                   </span>
                   <span className="text-[10px] text-muted flex-shrink-0">
-                    {timeShort(c.lastAt)}
+                    {timeShort(c.lastAt, hydrated)}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 mt-0.5">
@@ -334,7 +338,7 @@ export function ConversationInbox({
             ref={scrollRef}
             className="flex-1 overflow-y-auto p-4 space-y-4 bg-[#FAFAFB]"
           >
-            {groupByDay(active.messages).map((group) => (
+            {groupByDay(active.messages, hydrated).map((group) => (
               <div key={group.day} className="space-y-2">
                 <div className="flex justify-center">
                   <span className="rounded-full bg-white border border-[#E5E5EA] px-2.5 py-0.5 text-[10px] text-muted">
@@ -365,10 +369,12 @@ export function ConversationInbox({
                             mine ? "text-white/60" : "text-muted",
                           )}
                         >
-                          {new Date(m.createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {hydrated
+                            ? new Date(m.createdAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : ""}
                         </div>
                       </div>
                     </div>

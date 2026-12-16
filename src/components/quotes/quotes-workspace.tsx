@@ -1,5 +1,6 @@
 "use client";
 
+import { TimeAgo } from "@/components/ui/local-time";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "@/i18n/routing";
@@ -43,14 +44,6 @@ function inFilter(q: QuoteView, key: string): boolean {
   }
 }
 
-function timeAgo(iso: string) {
-  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
 
 /**
  * One workspace, two audiences. Buyers review incoming pricing and accept or
@@ -209,7 +202,7 @@ export function QuotesWorkspace({
                   : q.buyerCompany || q.buyerName || "Buyer"}
               </p>
               <p className="mt-0.5 text-[10px] text-muted">
-                {timeAgo(q.createdAt)}
+                <TimeAgo iso={q.createdAt} />
               </p>
             </button>
           ))}
@@ -227,7 +220,7 @@ export function QuotesWorkspace({
                   <QuoteStatusBadge status={active.status} audience={audience} />
                 </div>
                 <p className="mt-0.5 text-xs text-[#63666A]">
-                  {active.reference} · requested {timeAgo(active.createdAt)}
+                  {active.reference} · requested <TimeAgo iso={active.createdAt} />
                 </p>
               </div>
               <div className="text-right">
@@ -451,7 +444,7 @@ export function QuotesWorkspace({
                     >
                       <div className="text-[10px] text-muted mb-0.5">
                         {m.senderRole === "buyer" ? "Buyer" : "Seller"} ·{" "}
-                        {timeAgo(m.createdAt)}
+                        <TimeAgo iso={m.createdAt} />
                       </div>
                       <p className="text-[#141414] whitespace-pre-wrap">{m.body}</p>
                     </div>

@@ -1,3 +1,4 @@
+import { HydrationSlot } from "@/components/ui/hydration-slot";
 import { Nav } from "@/components/marketing/nav";
 import { Footer } from "@/components/marketing/footer";
 
@@ -15,7 +16,9 @@ export default function MarketingLayout({
     // because root/body overflow propagates to the viewport.
     <div className="relative min-h-screen bg-page">
       <Nav />
-      <main className="relative">{children}</main>
+      <main className="relative">
+        <HydrationSlot>{children}</HydrationSlot>
+      </main>
       <Footer />
     </div>
   );

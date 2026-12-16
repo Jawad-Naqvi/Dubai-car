@@ -1,5 +1,6 @@
 "use client";
 
+import { stableDate, useHydrated } from "@/components/ui/local-time";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/routing";
@@ -22,7 +23,8 @@ export interface ThreadForChat {
   replies?: Reply[];
 }
 
-function dayLabel(iso: string) {
+function dayLabel(iso: string, local: boolean) {
+  if (!local) return stableDate(iso);
   const d = new Date(iso);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) return "Today";
@@ -49,6 +51,7 @@ export function AccountThreadChat({
   onBack: () => void;
 }) {
   const [replies, setReplies] = useState<Reply[]>(thread.replies ?? []);
+  const hydrated = useHydrated();
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -129,7 +132,7 @@ export function AccountThreadChat({
       >
         <div className="flex justify-center">
           <span className="rounded-full bg-white border border-[#E5E5EA] px-2.5 py-0.5 text-[10px] text-muted">
-            {dayLabel(thread.createdAt)}
+            {dayLabel(thread.createdAt, hydrated)}
           </span>
         </div>
         {messages.map((m, i) => {
@@ -154,10 +157,12 @@ export function AccountThreadChat({
                     mine ? "text-white/60" : "text-muted"
                   }`}
                 >
-                  {new Date(m.createdAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {hydrated
+                    ? new Date(m.createdAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : ""}
                 </div>
               </div>
             </div>

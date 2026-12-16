@@ -1,5 +1,6 @@
 "use client";
 
+import { TimeAgo } from "@/components/ui/local-time";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -43,14 +44,6 @@ function statusBadge(s: string) {
   }
 }
 
-function timeAgo(iso: string) {
-  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
 
 export function LeadsInbox({ leads }: { leads: LeadView[] }) {
   const router = useRouter();
@@ -133,7 +126,7 @@ export function LeadsInbox({ leads }: { leads: LeadView[] }) {
                     <div className="min-w-0">
                       <div className="font-semibold text-xs truncate">{l.buyerName}</div>
                       <div className="text-xs text-muted truncate">
-                        {l.id} · {timeAgo(l.createdAt)}
+                        {l.id} · <TimeAgo iso={l.createdAt} />
                       </div>
                     </div>
                   </div>

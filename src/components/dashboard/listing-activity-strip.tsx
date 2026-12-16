@@ -1,17 +1,9 @@
 import { Link } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
+import { TimeAgo } from "@/components/ui/local-time";
 import type { ListingActivity } from "@/lib/data/listing-activity";
 import { MessageSquare, Layers, Package, BellRing } from "lucide-react";
 
-function ago(iso?: string) {
-  if (!iso) return null;
-  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
 
 /**
  * What buyers have done to this listing — messages, bulk quote requests and
@@ -71,7 +63,7 @@ export function ListingActivityStrip({
           {activity.needsAction} item{activity.needsAction === 1 ? "" : "s"} need
           your response
           {activity.lastAt && (
-            <span className="font-normal text-muted">· {ago(activity.lastAt)}</span>
+            <span className="font-normal text-muted">· <TimeAgo iso={activity.lastAt} /></span>
           )}
         </div>
       )}

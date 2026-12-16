@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/components/ui/local-time";
 import { useState } from "react";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { useTranslations, useLocale } from "next-intl";
@@ -67,7 +68,11 @@ export function Nav() {
   const markets = listMarkets();
   const { count: savedCount } = useSavedListings();
   const { count: compareCount } = useCompare();
-  const { user } = useUser();
+  const { user: loadedUser } = useUser();
+  // Clerk may finish loading before this part of the page hydrates; ignore the
+  // user until hydration is over so the first render matches the server.
+  const hydrated = useHydrated();
+  const user = hydrated ? loadedUser : undefined;
   const role = (user?.publicMetadata?.role as string | undefined) ?? "buyer";
   const isSeller = role === "dealer" || role === "admin" || role === "b2b_importer";
 
